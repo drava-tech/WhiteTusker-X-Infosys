@@ -18,20 +18,10 @@ import { Bridge } from './core/Bridge.js';
 import { AudioFX } from './core/AudioFX.js';
 import { Hud } from './core/ui/Hud.js';
 import { createZone } from './zones/index.js';
-import { BASE } from './util/base.js';
 
-// Each zone has its own address under the site's base: the base itself is the Nex Zone,
-// <base>/zone/<id>/ the floors (not <base>/<id>: <base>/cms/ is the Nex replica's page). Opening
-// one starts the visit there. Each is a folder with its own copy of the page (vite.config.js), so
-// a static host serves it; folder addresses end in a slash, as the host gives them.
+// The visit always starts in the Nex Zone, at the page's one address: the floors it reaches have
+// no addresses of their own.
 const HOME = 'cms';
-// Under the site's base (util/base.js): /infosys-x-thewhitetusker/ and .../zone/<id>/ on drava.technology.
-const ROOT = BASE.replace(/\/$/, '');
-const zonePath = (id) => (id === HOME ? BASE : `${ROOT}/zone/${id}/`);
-const zoneFromPath = () => {
-  const id = location.pathname.slice(ROOT.length).match(/^\/zone\/([\w-]+)\/?$/)?.[1];
-  return ALL_ZONES.some((z) => z.id === id) ? id : HOME;
-};
 
 function webglAvailable() {
   try {
@@ -133,9 +123,8 @@ async function boot() {
     return zones.get(id);
   };
   app.zoneFor = zoneFor;    // a zone, built if need be (Zone 02 builds the zones whose screens its Nex runs)
-  app.zone = zoneFor(zoneFromPath());
+  app.zone = zoneFor(HOME);
   app.visit.zones.add(app.zone.id);
-  history.replaceState(null, '', zonePath(app.zone.id) + location.search);   // an unknown /zone/... becomes /
   app.zone.root.visible = true;
   // Compile every shader and upload every texture now, behind the title screen. Otherwise
   // each wall stalls a frame the first time it comes into view (on the first glides).
@@ -164,8 +153,6 @@ async function boot() {
     next.root.visible = true;
     app.zone = next;
     app.visit.zones.add(id);
-    // Not when the Back/Forward buttons brought us here: the address is already this zone's.
-    if (location.pathname !== zonePath(id)) history.pushState(null, '', zonePath(id) + location.search);
     next.arrive({ from, at });
     await hud.endPortal();
     app.unblock('zone');
@@ -181,17 +168,6 @@ async function boot() {
     // nothing is left half-open in the zone behind.
     if (app.zone.mode !== 'play') { hud.toast('Finish what you are doing here first, then pick a zone.'); return; }
     player.cancelTween(false);                       // stop any glide in this zone
-    app.goTo(id);
-  });
-  // Browser Back/Forward: go to the zone in the address, if the visitor is free to leave.
-  addEventListener('popstate', () => {
-    const id = zoneFromPath();
-    if (id === app.zone.id) return;
-    if (!app.playing || app.zone.mode !== 'play' || blocks.has('zone') || blocks.has('portal')) {
-      history.pushState(null, '', zonePath(app.zone.id) + location.search);   // stay put: put the address back
-      return;
-    }
-    player.cancelTween(false);
     app.goTo(id);
   });
   hud.on('step', (dir) => app.zone.step(dir));

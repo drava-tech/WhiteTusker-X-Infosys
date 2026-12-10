@@ -14,12 +14,12 @@ pnpm install
 pnpm dev
 ```
 
-Open the address Vite prints (usually http://localhost:5173).
+Open the address Vite prints (http://localhost:5173/infosys-x-thewhitetusker/). Every address
+below is under that base, as it is on drava.technology/infosys-x-thewhitetusker.
 
 | Address | What it is |
 | --- | --- |
 | `/` | The Nex Zone in 3D |
-| `/zone/floor1`, `/zone/floor2` | The floor rooms the kiosk pushes to ("Go there" from the live view) |
 | `/cms/` | The Nex on its own, full screen |
 | `/cms/display.html?screen=<id>` | A Nex display page |
 | `/push/` | The Grid on its own |
@@ -28,10 +28,11 @@ Open the address Vite prints (usually http://localhost:5173).
 ```bash
 pnpm build     # production build in dist/
 pnpm preview   # serve the build locally
+pnpm publish:drava   # build, then copy it into drava-web (D:\Github\drava-web) to commit and push
 ```
 
 Settings (media bucket, live Nex address, TRAVIS bridge) are in `.env.example`: copy it to
-`.env` to change them. `vercel.json` routes `/zone/*` to `index.html` for Vercel.
+`.env` to change them. `BASE=/ pnpm build` builds for the root of a host instead.
 
 ## What changed from the full centre
 

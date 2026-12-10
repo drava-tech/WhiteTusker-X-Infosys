@@ -3,8 +3,7 @@
 // drava-web: Cloudflare builds drava.technology from its main branch.
 //
 // The site is plain files in drava-web's public/ folder, which Cloudflare serves as they are, each
-// folder's index.html at the folder's address (the zones have folders too: vite.config.js). It
-// needs nothing in drava-web's own config. drava-web is looked for next to this project's folder
+// folder's index.html at the folder's address. It needs nothing in drava-web's own config. drava-web is looked for next to this project's folder
 // tree (D:\Github\drava-web); set DRAVA_WEB to its folder if it is elsewhere.
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
