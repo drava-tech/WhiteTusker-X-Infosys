@@ -21,12 +21,13 @@ import { createZone } from './zones/index.js';
 import { BASE } from './util/base.js';
 
 // Each zone has its own address under the site's base: the base itself is the Nex Zone,
-// <base>/zone/<id> the floors (not <base>/<id>: <base>/cms/ is the Nex replica's page). Opening
-// one starts the visit there.
+// <base>/zone/<id>/ the floors (not <base>/<id>: <base>/cms/ is the Nex replica's page). Opening
+// one starts the visit there. Each is a folder with its own copy of the page (vite.config.js), so
+// a static host serves it; folder addresses end in a slash, as the host gives them.
 const HOME = 'cms';
-// Under the site's base (util/base.js): /infosys-x-thewhitetusker and .../zone/<id> on drava.technology.
+// Under the site's base (util/base.js): /infosys-x-thewhitetusker/ and .../zone/<id>/ on drava.technology.
 const ROOT = BASE.replace(/\/$/, '');
-const zonePath = (id) => (id === HOME ? ROOT || '/' : `${ROOT}/zone/${id}`);
+const zonePath = (id) => (id === HOME ? BASE : `${ROOT}/zone/${id}/`);
 const zoneFromPath = () => {
   const id = location.pathname.slice(ROOT.length).match(/^\/zone\/([\w-]+)\/?$/)?.[1];
   return ALL_ZONES.some((z) => z.id === id) ? id : HOME;
