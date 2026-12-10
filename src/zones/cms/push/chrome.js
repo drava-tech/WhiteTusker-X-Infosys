@@ -12,6 +12,7 @@
 // is shown as it looks there and kept in this browser.
 
 import { esc, icon } from '../app/ui.js';
+import { url } from '../../../util/base.js';
 
 const HELP_URL = 'https://drava.technology';
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -21,7 +22,7 @@ export function initBar(app, bar) {
   let ping = 8 + Math.round(Math.random() * 14);
 
   bar.innerHTML = `
-    <span class="gt-logo" role="img" aria-label="drava grid"><img class="on-dark" src="/push/drava-grid-logo.png" alt="" width="407" height="136"><img class="on-light" src="/push/drava-grid-logo-light.png" alt="" width="407" height="136"></span>
+    <span class="gt-logo" role="img" aria-label="drava grid"><img class="on-dark" src="${url('push/drava-grid-logo.png')}" alt="" width="407" height="136"><img class="on-light" src="${url('push/drava-grid-logo-light.png')}" alt="" width="407" height="136"></span>
     <div class="gt-slot" role="tablist" aria-label="Canvases"></div>
     <div class="gt-conn" title="Round trip to the Grid server"><span><i></i><b class="gt-ping"></b></span></div>
     <div class="gt-end">

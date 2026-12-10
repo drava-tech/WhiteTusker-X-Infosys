@@ -12,6 +12,7 @@ import { setPushState } from './board.js';
 import { Mirror, esc, h, icon } from '../app/ui.js';
 import { contentKey } from '../shared/state.js';
 import { CODE_CHARS, loadPush, openPushChannel, resolvePush } from './state.js';
+import { url } from '../../../util/base.js';
 
 const SLIDE_MS = 1500;
 const screenId = new URLSearchParams(location.search).get('screen');
@@ -34,7 +35,7 @@ else pairScreen();
 
 function pairScreen() {
   root.innerHTML = `<div class="pdp-pair">
-    <div class="pdp-brand" role="img" aria-label="drava grid"><img src="/push/${document.documentElement.classList.contains('light') ? 'drava-grid-logo-light' : 'drava-grid-logo'}.png" alt="" width="407" height="136"></div>
+    <div class="pdp-brand" role="img" aria-label="drava grid"><img src="${url('push/')}${document.documentElement.classList.contains('light') ? 'drava-grid-logo-light' : 'drava-grid-logo'}.png" alt="" width="407" height="136"></div>
     <div class="pdp-copy"><h1>Pair this display</h1><p>In the Grid, open the library’s Screens, pick Pair display on a screen, and type the code it shows.</p></div>
     <div class="pdp-code" role="group" aria-label="Pairing code">${Array.from({ length: 6 }, (_, i) => `<input maxlength="1" inputmode="text" autocomplete="off" aria-label="Character ${i + 1}" ${i ? '' : 'autofocus'}>`).join('')}</div>
     <div class="pdp-msg" aria-live="polite"></div></div>`;
@@ -93,7 +94,7 @@ function show() {
   const s = state.screens.find((x) => x.id === screenId);
   if (!s) {
     stage.innerHTML = `<div class="pdp-pair"><div class="pdp-copy"><h1>This display was signed out</h1><p>Its screen was unpaired or deleted. Type a new code to pair it again.</p></div>
-      <a class="pb lg" href="/push/display.html">Pair this display</a></div>`;
+      <a class="pb lg" href="${url('push/display.html')}">Pair this display</a></div>`;
     front = null; key = null;
     return;
   }

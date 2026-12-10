@@ -8,6 +8,7 @@ import { WALLS as GRID_WALLS, loadPush, openPushChannel, resolvePush } from './z
 import { setPushState } from './zones/cms/push/board.js';
 import { RoomDevices } from './zones/cms/RoomDevices.js';
 import { loadState, openChannel } from './zones/cms/shared/state.js';
+import { url } from './util/base.js';
 
 /**
  * A walk-round preview of the new Drava Grid room (public/WT_Room_25x20_Grid, built by
@@ -24,7 +25,7 @@ import { loadState, openChannel } from './zones/cms/shared/state.js';
  */
 // The 16:9 version: a 16 × 9 ft screen centred on each screen wall (tools/room-grid, build_room.py 16x9;
 // the wall-to-wall version, WT_Room_25x20_Grid.glb, is kept beside it).
-const URL = '/WT_Room_25x20_Grid/WT_Room_25x20_Grid_16x9.glb';
+const URL = url('WT_Room_25x20_Grid/WT_Room_25x20_Grid_16x9.glb');
 const FT = 0.3048;
 const ROOM = { minX: -12.5 * FT, maxX: 12.5 * FT, minZ: -10 * FT, maxZ: 10 * FT };
 const ENTRY = { x: ROOM.minX + 2.5 * FT, z: ROOM.maxZ, width: 5 * FT, height: 9 * FT };
@@ -105,7 +106,7 @@ scene.add(presenter.group);
 // (a CSS 3D layer behind the canvas, drawn with the same camera) and seen through a hole the
 // screen cuts in the canvas: transparent, but in the depth buffer, so a thumb or the body in
 // front of it still covers it. Lifted, it lies flat in the tablet's bezel (setTablet).
-const GRID_URL = '/push/';
+const GRID_URL = url('push/');
 const TABLET_VIEW = [1280, 800];   // the Grid's window, CSS pixels (16:10, the screen's shape)
 const css = new CSS3DRenderer();
 css.domElement.classList.add('css-layer');

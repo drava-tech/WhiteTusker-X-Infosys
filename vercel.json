@@ -1,3 +1,7 @@
 {
-  "rewrites": [{ "source": "/zone/:id", "destination": "/index.html" }]
+  "redirects": [{ "source": "/", "destination": "/infosys-x-thewhitetusker/", "permanent": false }],
+  "rewrites": [
+    { "source": "/infosys-x-thewhitetusker/zone/:id", "destination": "/index.html" },
+    { "source": "/infosys-x-thewhitetusker/:path*", "destination": "/:path*" }
+  ]
 }

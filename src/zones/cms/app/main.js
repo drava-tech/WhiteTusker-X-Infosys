@@ -25,6 +25,7 @@ import { renderEnvironment } from './pages/environment.js';
 import { drawFromFab, renderBoard, renderWhiteboards } from './pages/whiteboards.js';
 import { renderVisitors } from './pages/visitors.js';
 import { renderBrowser, renderSettings } from './pages/other.js';
+import { url } from '../../../util/base.js';
 
 // guest: shown in Guest mode (the real Nex's guestModeVisible). hidden: a page the real Nex
 // still has but no longer lists in its sidebar (cms-platform master, app-sidebar.tsx); it
@@ -466,7 +467,7 @@ const root = document.getElementById('app');
 root.innerHTML = `
   <div class="shell">
     <aside class="sidebar">
-      <div class="sb-logo"><img src="/cms/logo.svg" alt="White Tusker"><span class="mark"></span></div>
+      <div class="sb-logo"><img src="${url('cms/logo.svg')}" alt="White Tusker"><span class="mark"></span></div>
       <div class="sb-group">Navigation</div>
       <nav class="sb-nav"></nav>
       <div class="sb-foot">

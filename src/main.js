@@ -18,13 +18,17 @@ import { Bridge } from './core/Bridge.js';
 import { AudioFX } from './core/AudioFX.js';
 import { Hud } from './core/ui/Hud.js';
 import { createZone } from './zones/index.js';
+import { BASE } from './util/base.js';
 
-// Each zone has its own address: / is the Nex Zone, /zone/<id> the floors (not /<id>:
-// /cms/ is the Nex replica's page). Opening one starts the visit there.
+// Each zone has its own address under the site's base: the base itself is the Nex Zone,
+// <base>/zone/<id> the floors (not <base>/<id>: <base>/cms/ is the Nex replica's page). Opening
+// one starts the visit there.
 const HOME = 'cms';
-const zonePath = (id) => (id === HOME ? '/' : `/zone/${id}`);
+// Under the site's base (util/base.js): /infosys-x-thewhitetusker and .../zone/<id> on drava.technology.
+const ROOT = BASE.replace(/\/$/, '');
+const zonePath = (id) => (id === HOME ? ROOT || '/' : `${ROOT}/zone/${id}`);
 const zoneFromPath = () => {
-  const id = location.pathname.match(/^\/zone\/([\w-]+)\/?$/)?.[1];
+  const id = location.pathname.slice(ROOT.length).match(/^\/zone\/([\w-]+)\/?$/)?.[1];
   return ALL_ZONES.some((z) => z.id === id) ? id : HOME;
 };
 

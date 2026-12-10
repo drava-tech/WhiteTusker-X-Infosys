@@ -1,7 +1,12 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
+// Served from drava.technology/infosys-x-thewhitetusker/ (the drava-web site, tools/publish-drava.mjs),
+// in development too, so addresses behave the same. BASE=/ builds it for the root of a host instead.
+const base = process.env.BASE || '/infosys-x-thewhitetusker/';
+
 export default defineConfig({
+  base,
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   build: {

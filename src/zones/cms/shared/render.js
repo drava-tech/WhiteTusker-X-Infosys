@@ -5,10 +5,11 @@
 // spreadsheets, decks and links are shown as a card, and whiteboards stroke by stroke.
 
 import { SURFACE_COLORS, drawPage } from './whiteboard.js';
+import { url } from '../../../util/base.js';
 
 export const FONT = "'Geist Sans', Geist, 'Instrument Sans', system-ui, sans-serif";
 
-const logo = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: '/cms/logo.svg' }) : null;
+const logo = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: url('cms/logo.svg') }) : null;
 
 /** Does this content change over time (so it has to be redrawn every frame)? */
 export function isAnimated(r) {

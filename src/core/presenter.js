@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { url } from '../util/base.js';
 
 /**
  * A man in a three-piece suit, 6 ft (1.83 m) tall, holding a tablet in both hands at chest height: a
@@ -27,7 +28,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export const PERSON_HEIGHT = 6 * 0.3048;   // 6 ft, floor to the top of the head
 export const TABLET = { w: 0.32, h: 0.215, depth: 0.012, screenW: 0.3, screenH: 0.1875 };
 
-const MODEL = '/people/businessman.glb';
+const MODEL = url('people/businessman.glb');
 // Where the tablet is held (its middle), and how far it leans back toward the face.
 const HOLD = { y: 1.18, z: -0.345, lean: 50 };
 // Each hand holds the tablet by its side edge, low down, palm against the edge and fingers reaching

@@ -5,6 +5,8 @@
 //   ?quality=low                     skip reflections and heavy bloom
 //   ?debug                           show an FPS counter
 // Defaults per machine or deployment come from .env (see .env.example); the URL wins over both.
+import { url } from './util/base.js';
+
 
 export const BRAND = {
   name: 'White Tusker',
@@ -24,7 +26,7 @@ export const MEDIA_BASE = (env.VITE_MEDIA_BASE || 'https://pub-b087a9a8256a4a79a
 // VITE_EMS_URL in .env can point the kiosk at the live one on the office network instead
 // (https://ec-cms/); the screens then show that one's display pages (a screen with none rests on
 // the idle screen), but the room's devices don't follow it.
-export const EMS_URL = env.VITE_EMS_URL || '/cms/';
+export const EMS_URL = env.VITE_EMS_URL || url('cms/index.html');
 export const EMS_BUILT_IN = EMS_URL.startsWith('/');
 export const EMS_DISPLAYS = EMS_BUILT_IN ? null : {
   'vec-left': new URL('display/facade', EMS_URL).href,
@@ -34,7 +36,7 @@ export const EMS_DISPLAYS = EMS_BUILT_IN ? null : {
 // Grid: the page the kiosk runs when the switch is on it. /push/ is the built-in
 // replica of Push (zones/cms/push), which also drives the three screens. VITE_CMS_URL in .env can
 // point it elsewhere; set it to "none" to leave the switch out (the kiosk runs the Nex only).
-export const CMS_URL = env.VITE_CMS_URL === 'none' ? '' : env.VITE_CMS_URL || '/push/';
+export const CMS_URL = env.VITE_CMS_URL === 'none' ? '' : env.VITE_CMS_URL || url('push/index.html');
 
 // For now (the client's call, 2026-12-09): the kiosk runs only the Grid, silently, with no guide.
 // KIOSK_ONLY: 'canvas' (the Grid), 'cms' (the Nex), or null to bring back the switch between them.

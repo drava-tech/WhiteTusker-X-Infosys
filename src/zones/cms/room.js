@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { glossFloor, roomReflections } from '../../core/bakedRoom.js';
+import { url } from '../../util/base.js';
 
 /**
  * Architecture of the Nex Zone: the client's model, public/WT_Room_50x30/ (the four-screen room,
@@ -29,7 +30,7 @@ import { glossFloor, roomReflections } from '../../core/bakedRoom.js';
  * Wall_Labels; buildRoom's `labels`), each on a soft pool of lit red baked into the panel so the
  * black type reads. Change the labels or their place there, and bake again.
  */
-export const MODEL_URL = '/WT_Room_50x30/WT_Room_50x30_Baked.glb';
+export const MODEL_URL = url('WT_Room_50x30/WT_Room_50x30_Baked.glb');
 
 export const ROOM = { minX: -7.62, maxX: 7.62, minZ: -4.572, maxZ: 4.572, height: 4.267 };
 // The entrance in the rear wall (z: the wall's inside face).
@@ -245,7 +246,7 @@ export function buildRoom(scene, { engine, cove = null, labels: showLabels = fal
       copy.envMap = room.env;
       return new THREE.Mesh(STAND_IN, copy);
     });
-    holder.add(...standIns);
+    if (standIns.length) holder.add(...standIns);   // add() with nothing logs an error
     await engine.warm(holder);
     for (const s of standIns) { holder.remove(s); s.material.dispose(); }
     for (const m of adopted) { m.envMap = room.env; m.needsUpdate = true; }

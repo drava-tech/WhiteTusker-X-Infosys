@@ -5,6 +5,7 @@
 // (state.js); "Reset demo" in Settings goes back to this.
 
 import { MEDIA_BASE } from '../../../config.js';
+import { url } from '../../../util/base.js';
 
 // The groups of screens this Nex runs, in the order the Nex lists them: Zone 02's own three screens
 // in front of the kiosk, then the building's floors, one screen each, each floor its own room off
@@ -52,35 +53,35 @@ export const EXPERIENCES = [
 export const MEDIA = [
   { id: 'media-film', name: 'Brand film.mp4', type: 'video', source: 'upload', url: `${MEDIA_BASE}/brandfilm.mp4`, sizeBytes: 107829069, createdAt: '2026-09-30T06:40:00.000Z' },
   // Project photos (public/cms/media/, resized to 1920 px)
-  { id: 'media-bial-live-action-02', name: 'BIAL - Live Action 02.jpg', type: 'image', source: 'upload', url: '/cms/media/bial-live-action-02.jpg', sizeBytes: 291906, createdAt: '2026-09-30T06:28:00.000Z' },
-  { id: 'media-boeing-2', name: 'Boeing-2.jpg', type: 'image', source: 'upload', url: '/cms/media/boeing-2.jpg', sizeBytes: 185585, createdAt: '2026-09-30T06:27:00.000Z' },
-  { id: 'media-boeing', name: 'boeing.jpg', type: 'image', source: 'upload', url: '/cms/media/boeing.jpg', sizeBytes: 184782, createdAt: '2026-09-30T06:26:00.000Z' },
-  { id: 'media-ca-environmental-graphics-01', name: 'CA - Environmental Graphics 01.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-environmental-graphics-01.jpg', sizeBytes: 136948, createdAt: '2026-09-30T06:25:00.000Z' },
-  { id: 'media-ca-environmental-graphics-02', name: 'CA - Environmental Graphics 02.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-environmental-graphics-02.jpg', sizeBytes: 79597, createdAt: '2026-09-30T06:24:00.000Z' },
-  { id: 'media-ca-environmental-graphics-04', name: 'CA - Environmental Graphics 04.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-environmental-graphics-04.jpg', sizeBytes: 88037, createdAt: '2026-09-30T06:23:00.000Z' },
-  { id: 'media-ca-nose-01', name: 'CA - Nose 01.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-nose-01.jpg', sizeBytes: 119294, createdAt: '2026-09-30T06:22:00.000Z' },
-  { id: 'media-ca-wall-branding-01', name: 'CA - Wall Branding 01.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-wall-branding-01.jpg', sizeBytes: 275093, createdAt: '2026-09-30T06:20:00.000Z' },
-  { id: 'media-ca-ng-a-02', name: 'CA NG (A) 02.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-ng-a-02.jpg', sizeBytes: 199843, createdAt: '2026-09-30T06:19:00.000Z' },
-  { id: 'media-ca-ng-a-04', name: 'CA NG (A) 04.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-ng-a-04.jpg', sizeBytes: 231023, createdAt: '2026-09-30T06:18:00.000Z' },
-  { id: 'media-ca-ng-b-03', name: 'CA NG (B) 03.jpg', type: 'image', source: 'upload', url: '/cms/media/ca-ng-b-03.jpg', sizeBytes: 183299, createdAt: '2026-09-30T06:17:00.000Z' },
-  { id: 'media-johnnie-walker-1', name: 'Johnnie Walker (1).jpg', type: 'image', source: 'upload', url: '/cms/media/johnnie-walker-1.jpg', sizeBytes: 349154, createdAt: '2026-09-30T06:16:00.000Z' },
-  { id: 'media-johnnie-walker-2', name: 'Johnnie Walker (2).jpg', type: 'image', source: 'upload', url: '/cms/media/johnnie-walker-2.jpg', sizeBytes: 348068, createdAt: '2026-09-30T06:15:00.000Z' },
-  { id: 'media-mr-joushua-s-office-01', name: "Mr. Joushua's Office 01.jpg", type: 'image', source: 'upload', url: '/cms/media/mr-joushua-s-office-01.jpg', sizeBytes: 31642, createdAt: '2026-09-30T06:14:00.000Z' },
-  { id: 'media-mr-joushua-s-office-02', name: "Mr. Joushua's Office 02.jpg", type: 'image', source: 'upload', url: '/cms/media/mr-joushua-s-office-02.jpg', sizeBytes: 48141, createdAt: '2026-09-30T06:13:00.000Z' },
-  { id: 'media-nappa-dori-01', name: 'Nappa Dori 01.jpg', type: 'image', source: 'upload', url: '/cms/media/nappa-dori-01.jpg', sizeBytes: 79389, createdAt: '2026-09-30T06:12:00.000Z' },
-  { id: 'media-nappa-dori-02', name: 'Nappa Dori 02.jpg', type: 'image', source: 'upload', url: '/cms/media/nappa-dori-02.jpg', sizeBytes: 145770, createdAt: '2026-09-30T06:11:00.000Z' },
-  { id: 'media-nappa-dori-03', name: 'Nappa Dori 03.jpg', type: 'image', source: 'upload', url: '/cms/media/nappa-dori-03.jpg', sizeBytes: 264753, createdAt: '2026-09-30T06:10:00.000Z' },
-  { id: 'media-npcc-mumbai-01', name: 'NPCC Mumbai 01.jpg', type: 'image', source: 'upload', url: '/cms/media/npcc-mumbai-01.jpg', sizeBytes: 41456, createdAt: '2026-09-30T06:09:00.000Z' },
-  { id: 'media-npcc-mumbai-03', name: 'NPCC Mumbai 03.jpg', type: 'image', source: 'upload', url: '/cms/media/npcc-mumbai-03.jpg', sizeBytes: 30145, createdAt: '2026-09-30T06:08:00.000Z' },
-  { id: 'media-tbz-01', name: 'TBZ 01.jpg', type: 'image', source: 'upload', url: '/cms/media/tbz-01.jpg', sizeBytes: 142258, createdAt: '2026-09-30T06:07:00.000Z' },
-  { id: 'media-tbz-03', name: 'TBZ 03.jpg', type: 'image', source: 'upload', url: '/cms/media/tbz-03.jpg', sizeBytes: 119944, createdAt: '2026-09-30T06:06:00.000Z' },
-  { id: 'media-the-attic-grey-04', name: 'The Attic Grey 04.jpg', type: 'image', source: 'upload', url: '/cms/media/the-attic-grey-04.jpg', sizeBytes: 67756, createdAt: '2026-09-30T06:05:00.000Z' },
-  { id: 'media-the-flying-squirrel-02', name: 'The Flying Squirrel 02.jpg', type: 'image', source: 'upload', url: '/cms/media/the-flying-squirrel-02.jpg', sizeBytes: 49911, createdAt: '2026-09-30T06:04:00.000Z' },
-  { id: 'media-the-flying-squirrel-03', name: 'The Flying Squirrel 03.jpg', type: 'image', source: 'upload', url: '/cms/media/the-flying-squirrel-03.jpg', sizeBytes: 119152, createdAt: '2026-09-30T06:03:00.000Z' },
-  { id: 'media-zensar-2', name: 'Zensar-2.jpg', type: 'image', source: 'upload', url: '/cms/media/zensar-2.jpg', sizeBytes: 154040, createdAt: '2026-09-30T06:02:00.000Z' },
-  { id: 'media-zensar-3', name: 'Zensar-3.jpg', type: 'image', source: 'upload', url: '/cms/media/zensar-3.jpg', sizeBytes: 160780, createdAt: '2026-09-30T06:01:00.000Z' },
-  { id: 'media-brochure', name: 'White Tusker brochure.pdf', type: 'document', source: 'upload', url: '/cms/samples/white-tusker-brochure.pdf', sizeBytes: 1240, createdAt: '2026-09-24T09:15:00.000Z' },
-  { id: 'media-schedule', name: 'Visitor schedule.csv', type: 'sheet', source: 'email', url: '/cms/samples/visitor-schedule.csv', sizeBytes: 269, createdAt: '2026-09-18T12:05:00.000Z' },
+  { id: 'media-bial-live-action-02', name: 'BIAL - Live Action 02.jpg', type: 'image', source: 'upload', url: url('cms/media/bial-live-action-02.jpg'), sizeBytes: 291906, createdAt: '2026-09-30T06:28:00.000Z' },
+  { id: 'media-boeing-2', name: 'Boeing-2.jpg', type: 'image', source: 'upload', url: url('cms/media/boeing-2.jpg'), sizeBytes: 185585, createdAt: '2026-09-30T06:27:00.000Z' },
+  { id: 'media-boeing', name: 'boeing.jpg', type: 'image', source: 'upload', url: url('cms/media/boeing.jpg'), sizeBytes: 184782, createdAt: '2026-09-30T06:26:00.000Z' },
+  { id: 'media-ca-environmental-graphics-01', name: 'CA - Environmental Graphics 01.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-environmental-graphics-01.jpg'), sizeBytes: 136948, createdAt: '2026-09-30T06:25:00.000Z' },
+  { id: 'media-ca-environmental-graphics-02', name: 'CA - Environmental Graphics 02.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-environmental-graphics-02.jpg'), sizeBytes: 79597, createdAt: '2026-09-30T06:24:00.000Z' },
+  { id: 'media-ca-environmental-graphics-04', name: 'CA - Environmental Graphics 04.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-environmental-graphics-04.jpg'), sizeBytes: 88037, createdAt: '2026-09-30T06:23:00.000Z' },
+  { id: 'media-ca-nose-01', name: 'CA - Nose 01.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-nose-01.jpg'), sizeBytes: 119294, createdAt: '2026-09-30T06:22:00.000Z' },
+  { id: 'media-ca-wall-branding-01', name: 'CA - Wall Branding 01.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-wall-branding-01.jpg'), sizeBytes: 275093, createdAt: '2026-09-30T06:20:00.000Z' },
+  { id: 'media-ca-ng-a-02', name: 'CA NG (A) 02.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-ng-a-02.jpg'), sizeBytes: 199843, createdAt: '2026-09-30T06:19:00.000Z' },
+  { id: 'media-ca-ng-a-04', name: 'CA NG (A) 04.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-ng-a-04.jpg'), sizeBytes: 231023, createdAt: '2026-09-30T06:18:00.000Z' },
+  { id: 'media-ca-ng-b-03', name: 'CA NG (B) 03.jpg', type: 'image', source: 'upload', url: url('cms/media/ca-ng-b-03.jpg'), sizeBytes: 183299, createdAt: '2026-09-30T06:17:00.000Z' },
+  { id: 'media-johnnie-walker-1', name: 'Johnnie Walker (1).jpg', type: 'image', source: 'upload', url: url('cms/media/johnnie-walker-1.jpg'), sizeBytes: 349154, createdAt: '2026-09-30T06:16:00.000Z' },
+  { id: 'media-johnnie-walker-2', name: 'Johnnie Walker (2).jpg', type: 'image', source: 'upload', url: url('cms/media/johnnie-walker-2.jpg'), sizeBytes: 348068, createdAt: '2026-09-30T06:15:00.000Z' },
+  { id: 'media-mr-joushua-s-office-01', name: "Mr. Joushua's Office 01.jpg", type: 'image', source: 'upload', url: url('cms/media/mr-joushua-s-office-01.jpg'), sizeBytes: 31642, createdAt: '2026-09-30T06:14:00.000Z' },
+  { id: 'media-mr-joushua-s-office-02', name: "Mr. Joushua's Office 02.jpg", type: 'image', source: 'upload', url: url('cms/media/mr-joushua-s-office-02.jpg'), sizeBytes: 48141, createdAt: '2026-09-30T06:13:00.000Z' },
+  { id: 'media-nappa-dori-01', name: 'Nappa Dori 01.jpg', type: 'image', source: 'upload', url: url('cms/media/nappa-dori-01.jpg'), sizeBytes: 79389, createdAt: '2026-09-30T06:12:00.000Z' },
+  { id: 'media-nappa-dori-02', name: 'Nappa Dori 02.jpg', type: 'image', source: 'upload', url: url('cms/media/nappa-dori-02.jpg'), sizeBytes: 145770, createdAt: '2026-09-30T06:11:00.000Z' },
+  { id: 'media-nappa-dori-03', name: 'Nappa Dori 03.jpg', type: 'image', source: 'upload', url: url('cms/media/nappa-dori-03.jpg'), sizeBytes: 264753, createdAt: '2026-09-30T06:10:00.000Z' },
+  { id: 'media-npcc-mumbai-01', name: 'NPCC Mumbai 01.jpg', type: 'image', source: 'upload', url: url('cms/media/npcc-mumbai-01.jpg'), sizeBytes: 41456, createdAt: '2026-09-30T06:09:00.000Z' },
+  { id: 'media-npcc-mumbai-03', name: 'NPCC Mumbai 03.jpg', type: 'image', source: 'upload', url: url('cms/media/npcc-mumbai-03.jpg'), sizeBytes: 30145, createdAt: '2026-09-30T06:08:00.000Z' },
+  { id: 'media-tbz-01', name: 'TBZ 01.jpg', type: 'image', source: 'upload', url: url('cms/media/tbz-01.jpg'), sizeBytes: 142258, createdAt: '2026-09-30T06:07:00.000Z' },
+  { id: 'media-tbz-03', name: 'TBZ 03.jpg', type: 'image', source: 'upload', url: url('cms/media/tbz-03.jpg'), sizeBytes: 119944, createdAt: '2026-09-30T06:06:00.000Z' },
+  { id: 'media-the-attic-grey-04', name: 'The Attic Grey 04.jpg', type: 'image', source: 'upload', url: url('cms/media/the-attic-grey-04.jpg'), sizeBytes: 67756, createdAt: '2026-09-30T06:05:00.000Z' },
+  { id: 'media-the-flying-squirrel-02', name: 'The Flying Squirrel 02.jpg', type: 'image', source: 'upload', url: url('cms/media/the-flying-squirrel-02.jpg'), sizeBytes: 49911, createdAt: '2026-09-30T06:04:00.000Z' },
+  { id: 'media-the-flying-squirrel-03', name: 'The Flying Squirrel 03.jpg', type: 'image', source: 'upload', url: url('cms/media/the-flying-squirrel-03.jpg'), sizeBytes: 119152, createdAt: '2026-09-30T06:03:00.000Z' },
+  { id: 'media-zensar-2', name: 'Zensar-2.jpg', type: 'image', source: 'upload', url: url('cms/media/zensar-2.jpg'), sizeBytes: 154040, createdAt: '2026-09-30T06:02:00.000Z' },
+  { id: 'media-zensar-3', name: 'Zensar-3.jpg', type: 'image', source: 'upload', url: url('cms/media/zensar-3.jpg'), sizeBytes: 160780, createdAt: '2026-09-30T06:01:00.000Z' },
+  { id: 'media-brochure', name: 'White Tusker brochure.pdf', type: 'document', source: 'upload', url: url('cms/samples/white-tusker-brochure.pdf'), sizeBytes: 1240, createdAt: '2026-09-24T09:15:00.000Z' },
+  { id: 'media-schedule', name: 'Visitor schedule.csv', type: 'sheet', source: 'email', url: url('cms/samples/visitor-schedule.csv'), sizeBytes: 269, createdAt: '2026-09-18T12:05:00.000Z' },
   { id: 'media-site', name: 'thewhitetusker.com', type: 'link', source: 'link', url: 'https://www.thewhitetusker.com/', sizeBytes: 0, createdAt: '2026-09-12T08:00:00.000Z' },
 ];
 
@@ -90,7 +91,7 @@ export const RETIRED_MEDIA = ['media-logo-sheet', 'media-logo'];
 // What "Load Email" brings in (the real Nex pulls the last 2 days of attachments and links
 // from a Gmail inbox). Dated when they're loaded.
 export const EMAIL_MEDIA = [
-  { id: 'media-email-brief', name: 'Client brief.pdf', type: 'document', source: 'email', url: '/cms/samples/white-tusker-brochure.pdf', sizeBytes: 1240 },
+  { id: 'media-email-brief', name: 'Client brief.pdf', type: 'document', source: 'email', url: url('cms/samples/white-tusker-brochure.pdf'), sizeBytes: 1240 },
   { id: 'media-email-photo', name: 'Site visit photo.png', type: 'image', source: 'email', url: `${MEDIA_BASE}/Untitled.png`, sizeBytes: 70508 },
 ];
 
