@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+
+.vercel
+
+# Intermediate data of the room pipelines (rebuilt by their scripts)
+tools/room-grid/_cache/
+__pycache__/

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drava Grid room · Preview</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0d0f12;
+    }
+
+    /* The canvas over the CSS layer (the live Grid on the tablet in the person's hands, seen through
+       a hole the canvas leaves where its screen is, so their thumbs still cover it). Lifted, the
+       layer comes up over everything, the Grid flat in the tablet's bezel. */
+    canvas {
+      position: relative;
+      z-index: 1;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .css-layer {
+      position: fixed !important;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .css-layer.up {
+      z-index: 20;
+    }
+
+    .bar,
+    .help {
+      z-index: 2;
+    }
+
+    canvas.dragging {
+      cursor: grabbing;
+    }
+
+    .bar {
+      position: fixed;
+      left: 16px;
+      top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font: 500 13px/1 'Inter Variable', Inter, system-ui, sans-serif;
+      color: #d8e2e5;
+    }
+
+    .bar h1 {
+      margin: 0 8px 0 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #92ff5f;
+      letter-spacing: .01em;
+    }
+
+    .bar button {
+      font: inherit;
+      color: #d8e2e5;
+      background: rgba(57, 59, 61, .82);
+      border: 1px solid rgba(195, 195, 203, .28);
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    .bar button:hover {
+      border-color: #c3c3cb;
+    }
+
+    .bar button.on {
+      border-color: #92ff5f;
+      color: #92ff5f;
+    }
+
+    .help {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      font: 400 12px/1.4 'Inter Variable', Inter, system-ui, sans-serif;
+      color: #c3c3cb;
+      background: rgba(57, 59, 61, .7);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    /* The tablet, lifted: the live Grid (/push/) in a tablet's bezel over the room. No backdrop
+       blur (it would re-blur the room every frame); the room behind is simply dimmed. */
+    .tablet {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      background: rgba(13, 15, 18, .55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s ease;
+    }
+
+    .tablet.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .tablet .device {
+      position: relative;
+      padding: 14px;
+      border-radius: 26px;
+      background: #1d1f22;
+      border: 1px solid rgba(195, 195, 203, .28);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    }
+
+    .tablet .glass {
+      border-radius: 12px;
+      background: #0a0c0f;
+    }
+
+    .tablet .close {
+      position: absolute;
+      top: -14px;
+      right: -14px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font: 600 16px/1 'Inter Variable', Inter, system-ui, sans-serif;
+      color: #d8e2e5;
+      background: #393b3d;
+      border: 1px solid rgba(195, 195, 203, .4);
+      cursor: pointer;
+    }
+
+    .tablet .close:hover {
+      border-color: #92ff5f;
+      color: #92ff5f;
+    }
+
+    .tablet .hint {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -30px;
+      text-align: center;
+      font: 400 12px 'Inter Variable', Inter, system-ui, sans-serif;
+      color: #c3c3cb;
+    }
+
+    .loading {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font: 500 14px 'Inter Variable', Inter, system-ui, sans-serif;
+      color: #c3c3cb;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="bar">
+    <h1>Drava Grid room</h1>
+    <button data-spot="centre">Centre</button>
+    <button data-spot="door">Door</button>
+    <button data-spot="corner">Front corner</button>
+    <button data-spot="wall">At the wall</button>
+    <button id="mode">Third person · V</button>
+    <button id="tablet-btn">Tablet · T</button>
+    <button id="screens" title="Show each empty screen's width">Sizes: off</button>
+  </div>
+  <div class="help">W A S D to walk (Shift to hurry) · Q E or drag to turn · Z C to look up and down · V first / third
+    person · T or click the tablet to use it · hold the right button to zoom </div>
+  <div class="tablet" id="tablet" aria-hidden="true">
+    <div class="device">
+      <div class="glass"></div>
+      <button class="close" type="button" aria-label="Put the tablet down">×</button>
+      <div class="hint">T or Esc to put it down</div>
+    </div>
+  </div>
+  <div class="loading" id="loading">Loading the room…</div>
+  <script type="module" src="/src/roomViewer.js"></script>
+</body>
+
+</html>

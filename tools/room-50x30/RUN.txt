@@ -1,0 +1,22 @@
+The Nex Zone's room (50 x 30 x 14 ft), baked for the site.
+
+source/WT_Room_50x30_Four_Screens.glb is the client's four-screen room, untouched (as in
+drava-nex/packages/drava-world/public/WT_Room_50x30). bake_room.py turns it into
+public/WT_Room_50x30/WT_Room_50x30_Baked.glb, the model src/zones/cms/room.js loads:
+  - the model's screen frames' shadows painted out of the walls' baked maps (the site never shows
+    those screens; this used to run in the browser on every load),
+  - the model's four screens, their frames and its kiosk left out (never shown on the site),
+  - the labels "Left Wall", "Centre Wall" and "Right Wall" in black on the red front panel, above
+    the Nex Zone's three screens (the mesh Wall_Labels; the floors load the same model and keep it
+    hidden),
+  - a soft pool of lit red baked onto the panel behind each label, so the black type reads (the
+    panel is dim away from the middle),
+  - the panel without those pools too (node Red_Front_Panel_Plain, same geometry), for the floors.
+
+Python 3.11 or later, with numpy and Pillow (python -m pip install numpy pillow), and the site's
+node_modules installed (the type is Inter, from @fontsource-variable/inter).
+
+Bake, from the project folder:  python tools/room-50x30/bake_room.py   (a few seconds)
+
+The labels' words, size and place are at the top of bake_room.py (LABELS, CAP, WASH, ...). Their x must
+match WALL_SCREENS in src/zones/cms/room.js. preview_labels.png shows the label atlas.

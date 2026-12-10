@@ -1,0 +1,32 @@
+Drava Grid room (25 x 20 x 14 ft), built with the White Tusker room pipeline.
+The original 50 x 30 room and its source stay untouched in
+drava-nex/packages/drava-world/public/WT_Room_50x30.
+
+Layout: screens wall to wall on the front, right and rear walls (2 ft to 11 ft high),
+the left wall plain red, the 5 ft entry in the rear-left corner, the white pedestal
+kiosk (the Nex Zone's, src/zones/cms/room.js) in the middle, a 12 ft ceiling disc,
+the warm perimeter cove.
+
+Python 3.11 or later.
+Install: python -m pip install -r source/requirements.txt
+  (if PyPI downloads crawl, add: -i https://pypi.tuna.tsinghua.edu.cn/simple)
+Build: python source/build_room.py
+Bake/export: python source/bake_export.py          (about 6 minutes)
+Render: python source/render_room.py Interior | Overview | Kiosk | Corner
+
+Run from the tools/room-grid folder. Outputs replace the corresponding files there.
+Intermediate data is stored in _cache/ (safe to delete; rendering needs it).
+The site uses public/WT_Room_25x20_Grid/WT_Room_25x20_Grid.glb: copy the new GLB
+there after a rebuild. SCREEN_GLOW in build_room.py sets how much light the wall
+screens throw into the baked room.
+
+Two layouts (python source/build_room.py wall | 16x9, then bake_export.py):
+  wall  -> WT_Room_25x20_Grid.glb: the screens wall to wall, as above.
+  16x9  -> WT_Room_25x20_Grid_16x9.glb (the default, and the one /room/ shows): a 16 x 9 ft
+           screen on each screen wall, laid out for someone facing the right wall. Its
+           screen is the centre one (the Grid's cms-centre), centred on that wall; the
+           front wall's (cms-left) and the rear wall's (cms-right) face each other square
+           across the room, both centred on the rear wall's stretch beside the entry. The
+           kiosk turns to face the centre screen. Preview: render_room.py Centre.
+Copy the 16x9 GLB to public/WT_Room_25x20_Grid/ and its Dimensions_and_Materials.json
+there as Dimensions_and_Materials_16x9.json.

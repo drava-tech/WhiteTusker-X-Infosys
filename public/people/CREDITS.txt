@@ -1,0 +1,6 @@
+businessman.glb
+  "Businessman" (rigged), Grab3D: https://grab3d.com/models/characters/businessman/
+  Licence: CC0 1.0 Universal (public domain dedication, no attribution required).
+  Changes: simplified from 233,099 to 50,000 triangles with meshoptimizer (unused vertices dropped);
+  skeleton, walk and run clips and textures unchanged.
+  Used by src/core/presenter.js (the person in the /room/ viewer).

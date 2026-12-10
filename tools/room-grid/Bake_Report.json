@@ -1,0 +1,8 @@
+{
+  "direct_samples": 148,
+  "ao_samples": 16,
+  "diffuse_bounces": 2,
+  "samples_per_bounce": 16,
+  "seconds": 265.4,
+  "output_bytes": 1534560
+}

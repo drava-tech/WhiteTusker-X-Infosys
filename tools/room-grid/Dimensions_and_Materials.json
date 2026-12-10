@@ -1,0 +1,99 @@
+{
+  "project": "Drava Grid room, 25 x 20 x 14 ft",
+  "units": "meters",
+  "clear_room_dimensions_ft": [
+    25,
+    20,
+    14
+  ],
+  "clear_room_dimensions_m": [
+    7.62,
+    6.096,
+    4.2672
+  ],
+  "wall_thickness_m": 0.15,
+  "wall_screens": [
+    {
+      "name": "Screen_Front",
+      "active_width_ft": 16.0,
+      "active_height_ft": 9,
+      "active_width_m": 4.8768,
+      "active_height_m": 2.7432000000000003,
+      "center_m": [
+        0.7370000000000001,
+        1.9812000000000003,
+        -2.898
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Screen_Right",
+      "active_width_ft": 16.0,
+      "active_height_ft": 9,
+      "active_width_m": 4.8768,
+      "active_height_m": 2.7432000000000003,
+      "center_m": [
+        3.66,
+        1.9812000000000003,
+        0.0
+      ],
+      "normal": [
+        -1.0,
+        0.0,
+        6.123233995736766e-17
+      ]
+    },
+    {
+      "name": "Screen_Rear",
+      "active_width_ft": 16.0,
+      "active_height_ft": 9,
+      "active_width_m": 4.8768,
+      "active_height_m": 2.7432000000000003,
+      "center_m": [
+        0.7370000000000001,
+        1.9812000000000003,
+        2.898
+      ],
+      "normal": [
+        1.2246467991473532e-16,
+        0.0,
+        -1.0
+      ]
+    }
+  ],
+  "wall_display_count": 3,
+  "screen_layout": "16x9",
+  "screen_vertical_range_ft": [
+    2,
+    11
+  ],
+  "kiosk": {
+    "center_plan_m": [
+      0,
+      0
+    ],
+    "screen_faces": "-x (toward the left wall; its user faces the centre screen)",
+    "active_width_m": 2.1,
+    "active_height_m": 0.9450000000000001,
+    "aspect_ratio": "20:9",
+    "tilt_from_horizontal_deg": 78,
+    "active_surface_center_m": [
+      -0.0009781476007338055,
+      0.912382653037541,
+      5.989426641661591e-20
+    ]
+  },
+  "rear_entry": {
+    "clear_width_ft": 5,
+    "clear_height_ft": 9,
+    "center_x_m": -3.048,
+    "note": "left corner of the rear wall"
+  },
+  "ceiling_disc_diameter_ft": 12,
+  "layout_notes": "Front wall spans the 25 ft width; left and right walls span the 20 ft depth. A 16 x 9 ft (16:9) screen on each of the front, right and rear walls, laid out for someone facing the right wall: the right wall screen is the centre one, centred on its wall; the front (left) and rear (right) screens face each other square across the room, both centred on the rear wall stretch beside the entry; the kiosk faces the centre screen; the left wall is plain red. The entry is in the rear-left corner.",
+  "material_reference": "Same finishes as WT_Room_50x30 (02-1001069430.jpg, WTZ1 glossy finish)."
+}
