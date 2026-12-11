@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CMS_URL, EMS_DISPLAYS, EMS_URL, GLOW, KIOSK_ONLY, ZONES } from '../../config.js';
+import { CMS_URL, COACH, EMS_DISPLAYS, EMS_URL, GLOW, KIOSK_ONLY, ZONES } from '../../config.js';
 import { TeleportPoint } from '../../core/TeleportPoint.js';
 import { LightPath } from '../../core/LightPath.js';
 import { WebScreen } from '../../core/WebScreen.js';
@@ -12,8 +12,8 @@ import { WALLS as CANVAS_IDS, loadPush, openPushChannel, resolvePush } from './p
 import { setPushState } from './push/board.js';
 import { setBoard, syncBoards } from './shared/render.js';
 import { SCREENS as CMS_SCREENS, SCREEN_ZONES } from './shared/seed.js';
-import { ENTRY, KIOSK, ROOM, SCREEN_W, SCREEN_Z, WALL_SCREENS, buildKiosk, buildRoom, buildWall } from './room.js';
-import { CARDS, LINES, LIVE, MODES, OBJECTIVES } from './script.js';
+import { ENTRY, KIOSK, ROOM, SCREEN_H, SCREEN_W, SCREEN_Y, SCREEN_Z, WALL_SCREENS, buildKiosk, buildRoom, buildWall } from './room.js';
+import { CARDS, LINES, LIVE, MODES, OBJECTIVES, ROOM_GUIDE } from './script.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const EYE = 1.65;
@@ -45,6 +45,14 @@ const STOP = V(KIOSK.x, EYE, STOP_Z);
 const OPERATE = { side: 0.94, bottom: 0.97 };
 const SIGHT = V(0, Math.sin(THREE.MathUtils.degToRad(-12)), -Math.cos(THREE.MathUtils.degToRad(-12)));
 const MOVE_S = 1.4;
+
+// The Grid's cues in the room (config.js, COACH; words in script.js, ROOM_GUIDE): a beacon on the
+// kiosk until it's first used, and tags on the three walls (which one, which way to throw) for a
+// while after the kiosk first comes up and whenever the Grid's tour is on its throwing step.
+const TAGS_MS = 6000;
+const WALL_TAGS = WALL_SCREENS.map(({ x }) => V(x, SCREEN_Y + SCREEN_H / 2 - 0.12, SCREEN_Z + 0.02));
+const WALL_WORDS = ['left', 'centre', 'right'];
+const coarse = matchMedia('(pointer: coarse)');
 
 // The air conditioner, on the right wall between the front corner and the entrance, in view from
 // the entrance; it faces into the room (-x).
@@ -192,6 +200,23 @@ export class CmsZone {
       if (this.app.zone !== this) return;
       if (this.mode === 'kiosk') this.leaveKiosk();
     });
+    // The beacon on the kiosk uses it; the Grid's page says when its tour is ready and which step it's on.
+    hud.on('beacon', () => { if (this.app.zone === this) this.useKiosk(); });
+    // The tour's instructions are shown in the page's bottom left corner (Hud.coach), not on the
+    // kiosk, where they'd be too small to read; its Skip tour and Skip step go back to the tour.
+    hud.on('coach', (action) => {
+      if (this.app.zone !== this) return;
+      try { this.pages.canvas?.frame?.contentWindow?.postMessage({ source: 'nex-zone', type: 'guide', action }, location.origin); } catch { /* not loaded */ }
+    });
+    this.guideStep = null;
+    this.tagsUntil = 0;
+    addEventListener('message', (e) => {
+      const frame = this.pages.canvas?.frame;
+      if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow || e.data?.source !== 'grid-guide') return;
+      if (e.data.ready) this.#tellKiosk();
+      if ('step' in e.data) this.guideStep = e.data.step;
+      if ('panel' in e.data) hud.coach(this.app.zone === this && this.mode === 'kiosk' ? e.data.panel : null);
+    });
   }
 
   /**
@@ -288,6 +313,7 @@ export class CmsZone {
     this.#showPush(false);
     this.page.load();
     if (using) this.page.setInteractive(true, { flat: false });
+    this.#tellKiosk();
     this.#showSwitch();
     this.app.audio.whoosh(0.6);
     if (hud.infoId === 'cms' || hud.infoId === 'canvas') hud.info(CARDS[id]);
@@ -493,6 +519,7 @@ export class CmsZone {
     for (const id of this.done) hud.completeObjective(id);
     hud.showPlayUI(true);
     hud.enterButton(false);
+    hud.helpSection(COACH && this.pages.canvas ? ROOM_GUIDE.help : null);
     this.#showSwitch();
 
     const kiosk = at === 'kiosk';
@@ -529,6 +556,10 @@ export class CmsZone {
     if (this.mode !== 'play') { this.#stopUsing(); app.player.eyeHeight = EYE; app.unblock('kiosk'); }
     this.#view(false);
     app.hud.modeSwitch(null);
+    app.hud.helpSection(null);
+    app.hud.beacon(null);
+    app.hud.tags(null);
+    app.hud.coach(null);
     this.liveView.hide();
     this.slide?.done();
     this.slide = null;
@@ -635,10 +666,12 @@ export class CmsZone {
     });
     hud.skipButton(true, 'Back to the room');
     this.busy = false;
+    this.#tellKiosk();
 
     if (!this.done.has('kiosk')) {
       this.done.add('kiosk');
       hud.completeObjective('kiosk');
+      this.tagsUntil = performance.now() + TAGS_MS;
     }
     const intro = `in-${this.screenMode}`;
     if (!this.done.has(intro)) {
@@ -654,6 +687,38 @@ export class CmsZone {
     removeEventListener('keydown', this.onKey);
     this.page.setInteractive(false);
     hud.skipButton(false);
+    hud.tags(null);
+    hud.coach(null);
+    this.#tellKiosk(false);
+  }
+
+  /** Tell the Grid's page whether the kiosk is in use (its tour starts, pauses and picks up with it). */
+  #tellKiosk(on = this.mode === 'kiosk' && this.screenMode === 'canvas' && !this.busy) {
+    try { this.pages.canvas?.frame?.contentWindow?.postMessage({ source: 'nex-zone', type: 'kiosk', on }, location.origin); } catch { /* not loaded yet: it asks when it is */ }
+  }
+
+  /** A point in the room on the page (px), or null when it's behind the camera or out of view. */
+  #onScreen(v) {
+    const { engine } = this.app;
+    const p = this.#tmp.copy(v).project(engine.camera);
+    if (p.z > 1 || Math.abs(p.x) > 1.02 || Math.abs(p.y) > 1.02) return null;
+    const r = engine.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  }
+  #tmp = new THREE.Vector3();
+  #kioskAt = new THREE.Vector3();
+
+  /** The beacon on the kiosk (until it's first used), and the wall tags (while the Grid is in use). */
+  #cues() {
+    const { hud, player } = this.app;
+    if (!COACH || !this.pages.canvas || this.app.zone !== this) return;
+    const beacon = this.mode === 'play' && !this.busy && !this.going && !player.scripted && !this.done.has('kiosk') && this.screenMode === 'canvas';
+    hud.beacon(beacon ? this.#onScreen(this.page.backing.getWorldPosition(this.#kioskAt)) : null, coarse.matches ? ROOM_GUIDE.beacon.tap : ROOM_GUIDE.beacon.click);
+    const tags = this.mode === 'kiosk' && !this.busy && this.screenMode === 'canvas' && (this.guideStep === 'throw' || performance.now() < this.tagsUntil);
+    hud.tags(tags ? WALL_TAGS.map((v, i) => {
+      const p = this.#onScreen(v);
+      return p && { x: p.x, y: Math.max(p.y + 6, 72), text: ROOM_GUIDE.walls[WALL_WORDS[i]] };
+    }) : null);
   }
 
   async leaveKiosk() {
@@ -750,6 +815,7 @@ export class CmsZone {
     if (this.mode === 'play') {
       hud.markStops({ here: this.going ? null : this.at, going: this.going, next: this.done.has('kiosk') ? null : 'kiosk' });
     }
+    this.#cues();
     const cms = this.screenMode === 'cms';
     for (const w of Object.values(this.walls)) if (cms) w.update(dt);
     for (const w of Object.values(this.canvasWalls)) if (!cms) w.update(dt);

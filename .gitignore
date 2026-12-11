@@ -11,3 +11,6 @@ dist/
 # Intermediate data of the room pipelines (rebuilt by their scripts)
 tools/room-grid/_cache/
 __pycache__/
+
+# The introduction films (served from the R2 bucket; vite.config.js plays them from here in development)
+media-source/

@@ -15,10 +15,12 @@ export const BRAND = {
 };
 
 // Large media (brand wall image and film) lives in the Cloudflare R2 bucket
-// "virtual-experience-centre", served from its public URL. VITE_MEDIA_BASE in .env
-// overrides it (e.g. a custom domain later).
+// "virtual-experience-centre". It is fetched through this site's own address,
+// /infosys-x-thewhitetusker/media: drava-web's next.config.ts proxies that to the bucket, because
+// some ISPs (Jio, for one) block *.r2.dev; vite.config.js does the same for pnpm dev and preview.
+// VITE_MEDIA_BASE in .env overrides it (e.g. the bucket's own URL, or a custom domain later).
 const env = import.meta.env;
-export const MEDIA_BASE = (env.VITE_MEDIA_BASE || 'https://pub-b087a9a8256a4a79a4c2272b6883f1cd.r2.dev').replace(/\/$/, '');
+export const MEDIA_BASE = (env.VITE_MEDIA_BASE || `${env.BASE_URL}media`).replace(/\/$/, '');
 
 // Zone 02, the Nex Zone: one kiosk and three screens on the front wall, and a switch between the two things it runs.
 // Nex: the built-in Nex (app/ in zones/cms, styled and laid out like cms-platform master; first
@@ -45,6 +47,10 @@ export const CMS_URL = env.VITE_CMS_URL === 'none' ? '' : env.VITE_CMS_URL || ur
 export const KIOSK_ONLY = 'canvas';
 export const SOUND = false;
 export const GUIDE = false;
+// COACH: the written, animated walkthrough of the Grid (silent, separate from TRAVIS): the tour on
+// the kiosk (zones/cms/push/guide.js), the beacon on the kiosk and the tags over the walls
+// (CmsZone.js). Its words are in zones/cms/script.js (GRID_TOUR, ROOM_GUIDE).
+export const COACH = true;
 
 // Room lights (point, area and hemisphere lights) in every zone. Off: the rooms are lit only
 // by their white light lines and screens, which glow on their own. Set true to bring them back.

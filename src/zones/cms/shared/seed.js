@@ -51,6 +51,11 @@ export const EXPERIENCES = [
 // type: image | video | document (PDF) | word | sheet | presentation | youtube | drive | link
 // source: where it came from, as in the real media_asset table: upload | email | link
 export const MEDIA = [
+  // The Grid's and the Nex's introduction films, at drava.technology's own /grid-video and /nex-video
+  // (outside this site's folder: drava-web's next.config.ts sends them to the R2 bucket drava-videos);
+  // in development vite.config.js plays them from media-source/ (or the bucket, where that folder isn't).
+  { id: 'media-grid-intro', name: 'DRAVA-GRID Introduction.mp4', type: 'video', source: 'upload', url: '/grid-video', sizeBytes: 90831637, createdAt: '2026-12-11T13:08:00.000Z' },
+  { id: 'media-nex-intro', name: 'DRAVA-NEX Introduction.mp4', type: 'video', source: 'upload', url: '/nex-video', sizeBytes: 90344960, createdAt: '2026-12-11T13:07:00.000Z' },
   { id: 'media-film', name: 'Brand film.mp4', type: 'video', source: 'upload', url: `${MEDIA_BASE}/brandfilm.mp4`, sizeBytes: 107829069, createdAt: '2026-09-30T06:40:00.000Z' },
   // Project photos (public/cms/media/, resized to 1920 px)
   { id: 'media-bial-live-action-02', name: 'BIAL - Live Action 02.jpg', type: 'image', source: 'upload', url: url('cms/media/bial-live-action-02.jpg'), sizeBytes: 291906, createdAt: '2026-09-30T06:28:00.000Z' },

@@ -1,8 +1,9 @@
 // The Grid's top bar and the windows it opens, as in drava-grid (desktop-title-bar.tsx,
 // settings-dialog.tsx, account-menu.tsx, canvases-library.tsx, invite-dialog.tsx):
-//  - the bar: the drava grid logo, the canvas open now as a tab (its save state, × for a new
-//    one, + to open or start another), the connection ("Server 12 ms"), then Help, Settings and
-//    the account
+//  - the bar: the drava grid logo, the canvas open now as a tab (✓ once saved, × for a new
+//    one, + to open or start another), the connection ("Server 12 ms"), then Help (the
+//    walkthrough, guide.js), Settings and the account. The desktop app's window buttons are left
+//    out: in a browser, and on the kiosk, they'd do nothing.
 //  - Settings: Account (who, the plan), General (theme), Canvas (the screen box, pen and touch,
 //    which apps the side rails show)
 //  - the account menu: the account and workspace ids, End session (back to the start)
@@ -14,7 +15,6 @@
 import { esc, icon } from '../app/ui.js';
 import { url } from '../../../util/base.js';
 
-const HELP_URL = 'https://drava.technology';
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 const when = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -26,7 +26,7 @@ export function initBar(app, bar) {
     <div class="gt-slot" role="tablist" aria-label="Canvases"></div>
     <div class="gt-conn" title="Round trip to the Grid server"><span><i></i><b class="gt-ping"></b></span></div>
     <div class="gt-end">
-      <button type="button" class="gt-btn" data-bar="help" aria-label="Help" title="Help: guides and support on drava.technology">${icon('CircleHelp')}</button>
+      <button type="button" class="gt-btn" data-bar="help" aria-label="Help" title="Help: how to use the Grid">${icon('CircleHelp')}</button>
       <button type="button" class="gt-btn" data-bar="settings" aria-label="Settings" title="Settings">${icon('Settings')}</button>
       <button type="button" class="gt-me" data-bar="me" aria-label="Account" title="Your account and session"><span class="gt-av">${esc(initials(app.user.name).slice(0, 1))}</span>${icon('ChevronDown', 'ico sm')}</button>
     </div>`;
@@ -41,7 +41,7 @@ export function initBar(app, bar) {
     const unsaved = !open && state.items.length > 0;
     bar.querySelector('.gt-slot').innerHTML = `<span class="gt-label">Canvas</span>
       <div class="gt-tab" role="tab" aria-selected="true">
-        <button type="button" data-bar="${open ? 'tab' : 'name'}" title="${open ? esc(open.name) : 'Save this canvas to name it'}">${icon(open ? (open.locked ? 'Lock' : 'FolderOpen') : 'FileText', 'ico sm')}<span>${esc(open?.name ?? 'New canvas')}</span>${unsaved ? '<i class="gt-unsaved" title="Not saved"></i>' : ''}</button>
+        <button type="button" data-bar="${open ? 'tab' : 'name'}" title="${open ? esc(open.name) : 'Save this canvas to name it'}">${icon(open ? (open.locked ? 'Lock' : 'FolderOpen') : 'FileText', 'ico sm')}<span>${esc(open?.name ?? 'New canvas')}</span>${unsaved ? '<i class="gt-unsaved" title="Not saved"></i>' : open ? `<i class="gt-saved" title="Saved">${icon('Check', 'ico xs')}</i>` : ''}</button>
         ${open ? `<button type="button" class="gt-x" data-bar="close" aria-label="Close “${esc(open.name)}”" title="Close tab">${icon('X', 'ico xs')}</button>` : ''}
       </div>
       <button type="button" class="gt-btn plain" data-bar="new" aria-label="Open or new canvas" title="Open or new canvas">${icon('Plus')}</button>`;
@@ -51,7 +51,7 @@ export function initBar(app, bar) {
     const b = e.target.closest('[data-bar]');
     if (!b) return;
     const a = b.dataset.bar;
-    if (a === 'help') window.open(HELP_URL, '_blank', 'noopener,noreferrer');
+    if (a === 'help') app.tourMenu(b);
     if (a === 'settings') openSettings();
     if (a === 'me') accountMenu(b);
     if (a === 'new' || a === 'tab') openCanvases();

@@ -80,3 +80,49 @@ export const CARDS = {
     client: 'Multi-screen rooms for lobbies, briefing centres and launches, run from one kiosk.',
   },
 };
+
+// The Grid's walkthrough on the kiosk (push/guide.js): no popups. It starts by itself, and a small
+// animated hand shows each move on the real console; doing it finishes the step. What to do is
+// written in a panel in the page's bottom left corner: one short instruction per step, with Skip
+// tour always there. "Tap" reads "Click" with a mouse. Five steps, the essentials; left out on
+// purpose: what needs the internet (Browser, YouTube, Mail, the drives) and the meeting features
+// (Invite, Cast, Scan to send files).
+export const GRID_TOUR = {
+  labels: { step: 'Step', of: 'of', done: 'Done', skipStep: 'Skip step', end: 'Skip tour', closeFirst: 'First close the window that’s open, then carry on.' },
+  chapters: [
+    { title: 'Put something on the wall', short: 'Drag it, throw it' },
+    { title: 'Draw, share and set the room', short: 'Pen, share the canvas, lights' },
+  ],
+  finish: { title: 'You’re ready', body: 'Help (?) at the top right replays the tour.' },
+  menu: { title: 'How to use the Grid', all: 'Take the whole tour', site: 'More on drava.technology' },
+  needSelect: { title: 'First, pick Select', body: 'Tap the arrow at the top left.' },
+  steps: {
+    drag: { title: 'Drag a picture onto the canvas', body: 'Press a picture in the library at the bottom, drag it up into the dashed box and let go.' },
+    throw: { title: 'Throw it at a screen', body: 'Grab the card and flick it toward a screen: up for the Centre wall, left or right for the side walls.' },
+    pen: {
+      title: 'Pick the pen', body: 'Tap the pen at the top left.',
+      draw: { title: 'Now write', body: 'Draw anywhere on the canvas or on a card.' },
+    },
+    share: { title: 'Share the whole canvas', body: 'Press and hold an empty part of the canvas until it lifts, then throw it at a screen.' },
+    env: { title: 'The room’s lights', body: 'Tap Environment at the bottom right to switch, dim and colour the lights.' },
+  },
+  tags: {
+    throw: { top: 'Throw up', left: 'Throw left', right: 'Throw right' },
+  },
+};
+
+// The room's own cues for the kiosk (CmsZone.js, Hud.js): the beacon on the kiosk before it's
+// used, the tags over the three walls, and the help dialog's list.
+export const ROOM_GUIDE = {
+  beacon: { tap: 'Tap the kiosk to start', click: 'Click the kiosk to start' },
+  walls: { left: 'Left wall · throw left', centre: 'Centre wall · throw up', right: 'Right wall · throw right' },
+  help: {
+    title: 'Using the Grid',
+    items: [
+      'Drag a picture from the library onto the canvas.',
+      'Throw the card toward a screen: up, left or right.',
+      'Or use the screen button beside a card and pick a wall.',
+      'Help (?) on the kiosk replays the tour, step by step.',
+    ],
+  },
+};

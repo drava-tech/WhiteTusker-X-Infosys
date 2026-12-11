@@ -76,6 +76,10 @@ export const PAIR_MS = 10 * 60e3;
 
 // The media Push can show (images, video, PDF, XLSX/CSV, PPTX, DOCX, links).
 const PUSHABLE = ['image', 'video', 'document', 'sheet', 'presentation', 'word', 'link'];
+// The files the kiosk's Media starts with: a short list a visitor can take in at a glance (the
+// rest of seed.js's media stays for the Nex). Uploads, snapshots and PDFs add to it.
+export const GRID_MEDIA = ['media-grid-intro', 'media-nex-intro', 'media-film', 'media-bial-live-action-02', 'media-ca-ng-a-02', 'media-zensar-2', 'media-boeing-2'];
+const VERSION = 7;   // 7: Media cut to GRID_MEDIA; 6: the drava Grid (saved canvases, notes and whiteboards)
 export const MAILBOX = 'push@thewhitetusker.com';
 
 export const USER = { name: 'Experience Centre', email: 'guest@thewhitetusker.com', role: 'ADMIN', accountCode: 'ACC-7K2Q9F', workspace: { code: 'WS-4XH8P2', name: 'White Tusker', plan: 'active' } };
@@ -92,11 +96,11 @@ const card = (id, mediaId, x, y, w = 600) => ({ id, mediaId, x, y, w, h: Math.ro
 function seedCanvases(now) {
   return [
     { id: 'cv-walkthrough', name: 'Infosys walkthrough', updatedAt: now, locked: false, ink: [], items: [
-      card('cv1-a', 'media-boeing', -900, -460), card('cv1-b', 'media-zensar-2', -260, -460), card('cv1-c', 'media-bial-live-action-02', 380, -460, 520),
-      card('cv1-d', 'media-ca-nose-01', -900, 0), card('cv1-e', 'media-npcc-mumbai-01', -260, 0), card('cv1-f', 'media-film', 380, 0, 520),
+      card('cv1-a', 'media-boeing-2', -900, -460), card('cv1-b', 'media-zensar-2', -260, -460), card('cv1-c', 'media-bial-live-action-02', 380, -460, 520),
+      card('cv1-d', 'media-ca-ng-a-02', -900, 0), card('cv1-f', 'media-film', -260, 0, 600),
     ] },
     { id: 'cv-review', name: 'Project review', updatedAt: now, locked: true, ink: [], items: [
-      card('cv2-a', 'media-tbz-01', -760, -300, 700), card('cv2-b', 'media-nappa-dori-01', 60, -300, 700),
+      card('cv2-a', 'media-ca-ng-a-02', -760, -300, 700), card('cv2-b', 'media-zensar-2', 60, -300, 700),
       { id: 'cv2-n', kind: 'note', text: 'Lighting: warmer in the lounge.\nShare the render with the client.', color: NOTE_COLOR, x: -760, y: 160, w: 360, h: 220 },
     ] },
   ];
@@ -105,12 +109,12 @@ function seedCanvases(now) {
 export function seedPush() {
   const now = new Date().toISOString();
   return {
-    version: 6,
+    version: VERSION,
     screens: SCREENS.map((s) => ({ ...s, paired: true, pairedAt: now, layout: 'single', mediaId: null, zoneMedia: {}, blanked: false, muted: true, enter: 'up', createdAt: now })),
     slots: structuredClone(ZONE_EDGES.cms),
     links: [],                       // sets of screen ids: a push to one shows on all
     groups: ZONES.map((z) => ({ id: `grp-${z.id}`, name: z.id === 'cms' ? 'Zone 02 screens' : `${z.title}`, zone: z.id, layout: structuredClone(ZONE_EDGES[z.id]) })),
-    media: MEDIA.filter((m) => PUSHABLE.includes(m.type)).map((m) => ({ ...m })),
+    media: GRID_MEDIA.map((id) => MEDIA.find((m) => m.id === id)).filter((m) => m && PUSHABLE.includes(m.type)).map((m) => ({ ...m })),
     items: [],                       // canvas cards: { id, mediaId, x, y, w, h, liveOn }, or a note / whiteboard ({ kind, ... })
     ink: { canvas: [], cards: {} },  // pen notes: on the canvas (canvas units), on a card (0..1 of its picture)
     share: [],                       // screens showing the canvas itself
@@ -123,23 +127,26 @@ export function seedPush() {
   };
 }
 
+/** What a screen shows when nothing has been put on it: the seed's. */
+const BLANK_SCREEN = { layout: 'single', mediaId: null, zoneMedia: {}, blanked: false };
+
 export function loadPush() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved?.version === 6) {   // 6: the drava Grid (saved canvases, notes and whiteboards); 5 had Push's cards with title bars
+    if (saved?.version === VERSION) {   // an older one starts again from the seed
       const seed = seedPush();
-      const media = [...(saved.media ?? []).filter((m) => !m.url.startsWith('blob:') && !RETIRED_MEDIA.includes(m.id))];
+      // A built-in file's address comes from the seed, so one that moves (the films did) is followed.
+      const media = (saved.media ?? []).filter((m) => !m.url.startsWith('blob:') && !RETIRED_MEDIA.includes(m.id))
+        .map((m) => { const s = MEDIA.find((x) => x.id === m.id); return s ? { ...m, url: s.url } : m; });
       for (const m of seed.media) if (!media.some((x) => x.id === m.id) && !(saved.deletedMedia ?? []).includes(m.id)) media.push(m);
-      const has = (id) => media.some((m) => m.id === id);
+      // Every visit starts with the screens and the canvas empty, as the walkthrough starts again
+      // (push/guide.js): what was thrown on them or drawn last time isn't brought back. The library,
+      // the canvases saved under Open and the screen setup (edges, groups, links) are kept.
       const screens = [
         ...seed.screens.map((s) => ({ ...s, ...(saved.screens?.find((x) => x.id === s.id) ?? {}), zone: s.zone })),   // the zone is the seed's
         // Screens added here (no zone) stay; a zone's screens all come from the seed, so one it no longer has goes.
         ...(saved.screens ?? []).filter((s) => !seed.screens.some((x) => x.id === s.id) && !s.zone),
-      ].map((s) => ({
-        ...s,
-        mediaId: s.mediaId && has(s.mediaId) ? s.mediaId : null,
-        zoneMedia: Object.fromEntries(Object.entries(s.zoneMedia ?? {}).filter(([, id]) => has(id))),
-      }));
+      ].map((s) => ({ ...s, ...BLANK_SCREEN }));
       // Anything pointing at a screen that is gone lets go of it.
       const live = (id) => screens.some((s) => s.id === id);
       const keepIds = (list) => list.filter((id) => live(baseId(id)));
@@ -151,8 +158,10 @@ export function loadPush() {
       return {
         ...seed, ...saved, media, screens, groups, slots,
         links: (saved.links ?? []).map(keepIds).filter((l) => l.length > 1),
-        share: keepIds(saved.share ?? []),
-        items: (saved.items ?? []).filter((i) => isLocal(i) || has(i.mediaId)).map((i) => (i.liveOn && !live(i.liveOn) ? { ...i, liveOn: null } : i)),
+        share: [],                       // no screen showing the canvas either
+        // A new, empty canvas at its home view: no cards, notes, whiteboards or pen, none of the
+        // saved canvases open (each keeps what it had: only the open one follows the canvas).
+        items: seed.items, ink: seed.ink, view: seed.view, shareView: seed.shareView, openCanvas: null,
       };
     }
   } catch { /* storage blocked or corrupt: start fresh */ }

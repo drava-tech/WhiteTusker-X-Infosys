@@ -5,11 +5,24 @@
 // media of its own. Between two whole screens next to each other, a button links them (a push
 // to either shows on both). An empty place offers "Assign screen"; + adds one. A screen
 // showing the shared canvas says so and is locked until sharing stops there.
+// As in the Grid (workspace.tsx, gridFor), an edge shows only while it holds a screen: empty
+// placeholders alone don't keep it, and the canvas takes the room.
 
 import { Mirror, dropdown, esc, icon } from '../app/ui.js';
 import { mediaContent } from '../shared/state.js';
 import { justDragged, mark, nearestEdge, startDrag } from './drag.js';
 import { EDGES, EDGE_LABELS, MAX_ON_EDGE, baseId, layoutOf, zoneOf } from './state.js';
+
+/** The stage's grid for the edges that show: the side edges full height, the top one between them. */
+function gridFor(shown) {
+  const cols = [shown('left') && 'left', 'mid', shown('right') && 'right'].filter(Boolean);
+  const rows = shown('top') ? ['top', 'canvas'] : ['canvas'];
+  return {
+    gridTemplateColumns: cols.map((c) => (c === 'mid' ? 'minmax(0, 1fr)' : 'var(--edge)')).join(' '),
+    gridTemplateRows: rows.map((r) => (r === 'top' ? 'var(--edge)' : 'minmax(0, 1fr)')).join(' '),
+    gridTemplateAreas: rows.map((r) => `"${cols.map((c) => (c === 'mid' ? r : c)).join(' ')}"`).join(' '),
+  };
+}
 
 export function initEdges(app, stage) {
   const mirrors = new Map();   // slot entry → Mirror
@@ -46,8 +59,11 @@ export function initEdges(app, stage) {
   function render() {
     const { state } = app;
     const used = new Set();
+    const shown = (edge) => state.slots[edge].some((x) => x !== null);
+    Object.assign(stage.style, gridFor(shown));
     for (const edge of EDGES) {
       const el = stage.querySelector(`.pc-edge.${edge}`);
+      el.hidden = !shown(edge);
       const list = state.slots[edge];
       const parts = list.some((x) => x?.includes('#'));
       let html = '';

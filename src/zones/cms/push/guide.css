@@ -1,0 +1,122 @@
+/* The Grid's walkthrough (guide.js): one layer over the console that lets the pointer through,
+   so the real taps and drags work under it; only the instruction panel takes clicks. No popups and
+   no dimming: a pulsing outline, labels, a hand, and the panel in the bottom left corner (on the
+   kiosk in the room, the room shows it instead: Hud.coach, styles/main.css).
+   Above the canvas, its controls and Environment's sheet (60); under menus (80), the hover cards
+   (85) and dialogs (90), which cover it while they're open. The Grid's tokens (push.css): the lime
+   accent as the outline, the labels and the hand's touch. */
+
+.pg-layer { position: fixed; inset: 0; z-index: 70; pointer-events: none; font-family: var(--font); letter-spacing: 0.04em; }
+.pg-layer[hidden] { display: none !important; }
+
+/* The outline round what to use: it pulses, and dims nothing. */
+.pg-ring { position: fixed; border: 2px solid var(--primary); border-radius: 8px; box-shadow: 0 0 14px color-mix(in oklab, var(--primary) 45%, transparent); transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; animation: pg-pulse 1.6s ease-out infinite; }
+html.light .pg-ring { border-color: var(--ink); }
+@keyframes pg-pulse { 0% { outline: 0 solid color-mix(in oklab, var(--primary) 60%, transparent); } 100% { outline: 12px solid transparent; } }
+
+/* Where to drop: a dashed box in the middle of the canvas. */
+.pg-zone { position: fixed; display: grid; place-items: center; border: 2px dashed var(--primary); border-radius: 10px; background: color-mix(in oklab, var(--primary) 7%, transparent); }
+.pg-zone span { padding: 4px 10px; border-radius: 999px; background: color-mix(in oklab, var(--bg) 80%, transparent); color: var(--ink); font-size: 12px; }
+.pg-zone span:empty { display: none; }
+
+/* The labels on the parts of what the step is about. */
+.pg-tag { position: fixed; left: 0; top: 0; padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font-size: 11px; line-height: 1.5; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); animation: pg-in 0.25s ease-out both; }
+
+/* The writing the hand makes, and (reduced motion) the arrow for a move. */
+.pg-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pg-ink { fill: none; stroke: var(--primary); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+.pg-arrow { display: none; stroke: var(--primary); stroke-width: 3; stroke-dasharray: 8 6; }
+.pg-svg marker path { fill: var(--primary); }
+
+/* What the hand carries: a file's picture, a card, or the canvas itself. */
+.pg-ghost { position: fixed; left: 0; top: 0; width: 120px; height: 68px; border-radius: 4px; background: var(--muted) center / cover no-repeat; box-shadow: 0 0 0 2px var(--primary), 0 12px 24px rgba(0, 0, 0, 0.5); }
+.pg-ghost.file { background-color: color-mix(in oklab, var(--primary) 18%, var(--card)); }
+.pg-ghost.canvas { width: 168px; height: 95px; border-radius: 6px; background-color: var(--bg); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 12px 12px; box-shadow: 0 0 0 2px var(--primary), 0 0 0 6px color-mix(in oklab, var(--primary) 25%, transparent), 0 12px 24px rgba(0, 0, 0, 0.5); }
+
+/* The hand: its tip (or palm) at its point; a lime touch where it presses. */
+.pg-hand { position: fixed; left: 0; top: 0; width: 0; height: 0; will-change: transform, opacity; }
+.pg-h { position: absolute; display: none; }
+.pg-h svg { display: block; width: 36px; height: 36px; fill: none; stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
+.pg-hand[data-pose="point"] .pg-h.point { display: block; left: -12px; top: -3px; }
+.pg-hand[data-pose="grab"] .pg-h.grab { display: block; left: -18px; top: -16px; }
+.pg-touch { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in oklab, var(--primary) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 30%, transparent); opacity: 0; transition: opacity 0.12s; }
+.pg-hand.down .pg-touch { opacity: 1; }
+.pg-hold { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; opacity: 0; background: conic-gradient(var(--primary) calc(var(--k, 0) * 360deg), color-mix(in oklab, var(--fg) 20%, transparent) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
+.pg-hand.holding .pg-hold { opacity: 1; }
+
+/* A tap: a ring that spreads from where it pressed. */
+.pg-ripple { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid var(--primary); border-radius: 50%; opacity: 0; }
+.pg-ripple.go { animation: pg-ripple 0.7s ease-out; }
+@keyframes pg-ripple { from { opacity: 0.9; transform: scale(0.3); } to { opacity: 0; transform: scale(1.6); } }
+
+/* A screen the card is heading for lights up. */
+.pc-slot.pg-glow { border-color: var(--primary) !important; background: color-mix(in oklab, var(--primary) 22%, var(--card)) !important; box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 35%, transparent), 0 0 24px color-mix(in oklab, var(--primary) 45%, transparent); transition: box-shadow 0.15s, background 0.15s; }
+
+/* The instructions: one panel in the canvas's bottom left corner, above Save as PDF. On its own
+   above dialogs (95), so "close the window first" stays readable over a dialog's dimmed backdrop. */
+.pg-panel { position: fixed; z-index: 95; left: 0; top: 0; width: min(300px, calc(100vw - 16px)); font-family: var(--font); letter-spacing: 0.04em; display: grid; gap: 4px; padding: 13px 14px 9px; overflow: hidden; border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border)); border-radius: 8px; background: color-mix(in oklab, var(--popover) 94%, transparent); color: var(--fg); box-shadow: var(--shadow-lg); backdrop-filter: blur(6px); pointer-events: auto; transition: border-color 0.2s; }
+.pg-panel[hidden] { display: none; }
+.pg-bar { position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--muted); }
+.pg-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--k) * 100%); background: var(--primary); transition: width 0.4s ease-out; }
+.pg-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted-fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-meta span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.pg-panel h3 { margin: 2px 0 0; font-family: var(--font-head); font-size: 15px; font-weight: 400; line-height: 1.3; animation: pg-in 0.25s ease-out both; }
+.pg-panel p { margin: 0; font-size: 13px; line-height: 1.5; color: color-mix(in oklab, var(--fg) 82%, transparent); animation: pg-in 0.25s 0.05s ease-out both; }
+.pg-panel p.pg-close { color: var(--ink); }
+.pg-ok { display: none; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 4px; background: var(--accent); color: var(--ink); font-size: 13px; }
+.pg-panel.ok { border-color: var(--primary); }
+.pg-panel.ok .pg-ok { display: flex; animation: pg-pop 0.25s ease-out both; }
+.pg-panel.ok p { display: none; }
+.pg-links { display: flex; gap: 14px; margin-top: 4px; }
+.pg-links button { padding: 3px 0; border: 0; background: none; color: var(--muted-fg); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pg-links button:hover, .pg-links button:focus-visible { color: var(--fg); }
+/* Skip tour: always there, a button (Skip step is the link beside it). */
+.pg-links { align-items: center; }
+.pg-links .pg-end { min-height: 30px; padding: 4px 12px; border: 1px solid color-mix(in oklab, var(--primary) 55%, var(--border)); border-radius: 4px; color: var(--fg); text-decoration: none; }
+.pg-links .pg-end:hover, .pg-links .pg-end:focus-visible { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+/* The end: "You're ready", then it fades away by itself. */
+.pg-panel.finish { padding-bottom: 12px; border-color: var(--primary); animation: pg-out 0.6s 3.4s ease-in both; }
+.pg-done { display: flex; align-items: center; gap: 10px; }
+.pg-done > .ico { flex: none; width: 26px; height: 26px; color: var(--primary); animation: pg-pop 0.3s ease-out both; }
+.pg-done h3 { margin: 0; }
+@keyframes pg-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes pg-pop { from { opacity: 0; transform: scale(0.92); } }
+@keyframes pg-out { to { opacity: 0; transform: translateY(6px); } }
+
+/* Help (?): the tour's chapters. */
+.menu.dd.tour-menu button { align-items: flex-start; }
+.menu.dd .pg-n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: 11px; }
+.menu.dd .pg-mt { display: grid; gap: 1px; min-width: 0; }
+.menu.dd .pg-mt b { font-weight: 400; font-size: 13px; }
+.menu.dd .pg-mt small { font-size: 11px; color: var(--muted-fg); }
+
+/* Short screens (the kiosk, 1280 × 576): a smaller panel. */
+@media (max-height: 640px) {
+  .pg-panel { width: min(260px, calc(100vw - 16px)); padding: 10px 12px 6px; gap: 2px; }
+  .pg-panel h3 { font-size: 13px; }
+  .pg-panel p { font-size: 12px; line-height: 1.45; }
+  .pg-meta { font-size: 10px; }
+  .pg-links button { font-size: 11px; }
+}
+
+/* Touch: Skip tour and Skip step big enough for a finger. */
+@media (pointer: coarse) {
+  .pg-links { gap: 16px; }
+  .pg-links button { min-height: 36px; }
+}
+
+/* A phone on its side (short and wide): a wider, shorter panel, to fit between the pen's toolbar
+   and Save as PDF; the bar along its top still shows how far through it is. */
+@media (max-height: 460px) {
+  .pg-panel { width: min(400px, calc(100vw - 16px)); padding: 9px 12px 5px; gap: 2px; }
+  .pg-meta { display: none; }
+  .pg-panel h3 { font-size: 13px; }
+  .pg-panel p { font-size: 12px; line-height: 1.4; }
+  .pg-links { margin-top: 2px; }
+  .pg-links button { min-height: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-ring, .pg-tag, .pg-panel h3, .pg-panel p, .pg-ok, .pg-done > .ico { animation: none !important; }
+  .pg-ring, .pg-bar::after { transition: none; }
+}

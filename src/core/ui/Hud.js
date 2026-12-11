@@ -9,7 +9,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  *
  * Emits: 'voice' (bool), 'sound' (bool), 'quality' ('high'|'low'), 'teleport' (stopId),
  *        'step' (-1 | 1, previous / next stop), 'overlay' (bool — true while a dialog/map
- *        covers the view), 'skip', 'enter' (step inside the Welcome Zone).
+ *        covers the view), 'skip', 'enter' (step inside the Welcome Zone), 'beacon',
+ *        'coach' ('skip' | 'end', from the Grid walkthrough's panel).
  */
 export class Hud extends Emitter {
   constructor(root, { zones, settings }) {
@@ -66,6 +67,10 @@ export class Hud extends Emitter {
     <button type="button" class="skip" hidden><span>Skip arrival</span> <kbd>Space</kbd></button>
     <button type="button" class="enter-cta" hidden><i class="ring-ico"></i>Step inside <kbd>Enter</kbd></button>
     <div class="look-hint" hidden></div>
+    <button type="button" class="beacon" data-act="beacon" hidden><span class="beacon-in"><i class="beacon-ring"></i><i class="beacon-ring late"></i>
+      <svg class="beacon-hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span class="beacon-text"></span></span></button>
+    <div class="wall-tags" aria-hidden="true"></div>
+    <aside class="coach" role="status" aria-live="polite" aria-label="How to use the Grid" hidden></aside>
     <nav class="stops" hidden aria-label="Stops in this zone">
       <button type="button" class="st-step" data-step="-1" aria-label="Previous stop">←</button>
       <ol></ol>
@@ -122,6 +127,7 @@ export class Hud extends Emitter {
           <div><h4>Touch</h4><ul>
             <li>Drag anywhere: look</li><li>Tap a ring or a stop: travel there</li><li>Tap an object: use it</li></ul></div>
           ${this.settings.guide !== false ? '<div><h4>TRAVIS link</h4><p class="bridge-help"></p></div>' : ''}
+          <div class="help-extra" hidden><h4></h4><ul></ul></div>
         </div>
       </div>
     </section>
@@ -146,6 +152,9 @@ export class Hud extends Emitter {
       const zone = e.target.closest('.plan [data-zone]')?.dataset.zone;
       if (zone) this.emit('zone', zone);
       if (act === 'help') this.open('help');
+      if (act === 'beacon') this.emit('beacon');
+      const coach = e.target.closest('[data-coach]')?.dataset.coach;
+      if (coach) this.emit('coach', coach);
       if (act === 'voice') this.setVoice(!this.voiceOn);
       if (act === 'sound') this.setSound(!this.soundOn);
       if (e.target.closest('[data-close]')) this.close(e.target.closest('[data-overlay]').dataset.overlay);
@@ -410,6 +419,70 @@ export class Hud extends Emitter {
     el.hidden = false;
     el.querySelector('kbd').textContent = touch ? 'Tap' : 'Click';
     el.querySelector('span').textContent = `${item.verb} · ${item.label}`;
+  }
+
+  /**
+   * A pulsing ring with a hand and a word on something to use (the kiosk, before it's first used),
+   * at a point on the screen (px), or null to hide it. Clicking it emits 'beacon'.
+   */
+  beacon(at, text = '') {
+    const el = this.$('.beacon');
+    if (!at) { if (!el.hidden) el.hidden = true; return; }
+    if (el.hidden) el.hidden = false;
+    el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    if (this.beaconText !== text) {
+      this.beaconText = text;
+      el.querySelector('.beacon-text').textContent = text;
+      el.setAttribute('aria-label', text);
+    }
+  }
+
+  /** Labels over things in the room (the walls): [{ x, y, text } or null when out of view], or null for none. */
+  tags(list) {
+    const el = this.$('.wall-tags');
+    if (!list?.length) { if (el.childElementCount) { el.innerHTML = ''; delete el.dataset.key; } return; }
+    const key = list.map((t) => t?.text ?? '').join('|');
+    if (el.dataset.key !== key) { el.innerHTML = list.map((t) => `<span>${esc(t?.text ?? '')}</span>`).join(''); el.dataset.key = key; }
+    [...el.children].forEach((tag, i) => {
+      const t = list[i];
+      tag.hidden = !t;
+      if (t) tag.style.transform = `translate(${t.x.toFixed(1)}px, ${t.y.toFixed(1)}px) translate(-50%, 0)`;
+    });
+  }
+
+  /**
+   * The Grid's walkthrough instructions, in the page's bottom left corner (the tour runs on the
+   * kiosk, push/guide.js, and sends what to say): { kind: 'step', chapter, step, k, title, body,
+   * closeFirst, ok, labels } or { kind: 'finish', title, body }, or null to hide. Its Skip tour
+   * (always there) and Skip step emit 'coach' ('end' | 'skip').
+   */
+  coach(c) {
+    const el = this.$('.coach');
+    if (!c) { el.hidden = true; delete el.dataset.key; return; }
+    el.hidden = false;
+    el.classList.toggle('ok', !!c.ok);
+    el.classList.toggle('finish', c.kind === 'finish');
+    // Drawn again only when the words change ("Done" is a class), so it doesn't flicker.
+    const key = JSON.stringify({ ...c, ok: false });
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.innerHTML = c.kind === 'finish'
+      ? `<i class="coach-bar" style="--k:1"></i><div class="coach-done"><span class="coach-tick" aria-hidden="true">✓</span><div><h3>${esc(c.title)}</h3><p>${esc(c.body)}</p></div></div>`
+      : `<i class="coach-bar" style="--k:${Number(c.k).toFixed(3)}"></i>
+        <div class="coach-meta"><span>${esc(c.chapter)}</span><span>${esc(c.step)}</span></div>
+        <h3>${esc(c.title)}</h3>
+        <p class="${c.closeFirst ? 'coach-close' : ''}">${esc(c.body)}</p>
+        <div class="coach-ok"><span aria-hidden="true">✓</span> ${esc(c.labels.done)}</div>
+        <div class="coach-links"><button type="button" class="coach-end" data-coach="end">${esc(c.labels.end)}</button><button type="button" data-coach="skip">${esc(c.labels.skip)}</button></div>`;
+  }
+
+  /** One more part of the help dialog for the zone (how to use what's in it), or null. */
+  helpSection(sec) {
+    const el = this.$('.help-extra');
+    el.hidden = !sec;
+    if (!sec) return;
+    el.querySelector('h4').textContent = sec.title;
+    el.querySelector('ul').innerHTML = sec.items.map((t) => `<li>${esc(t)}</li>`).join('');
   }
 
   /** A one-off hint about looking and travelling, shown for a few seconds. */
