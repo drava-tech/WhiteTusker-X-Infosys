@@ -4,7 +4,7 @@
 // sample visitors and whiteboards. Everything a visitor changes is saved in their browser
 // (state.js); "Reset demo" in Settings goes back to this.
 
-import { MEDIA_BASE } from '../../../config.js';
+import { FILM_BASE, MEDIA_BASE } from '../../../config.js';
 import { url } from '../../../util/base.js';
 
 // The groups of screens this Nex runs, in the order the Nex lists them: Zone 02's own three screens
@@ -13,7 +13,7 @@ import { url } from '../../../util/base.js';
 // of it). id: the group (a screen's `zone`); room: the 3D zone it hangs in (main.js builds it);
 // n: its badge; name: short; title: as the Nex heads it; label: in a sentence.
 export const SCREEN_ZONES = [
-  { id: 'cms', n: '02', name: 'Nex', title: 'Nex Zone', room: 'cms', label: 'Zone 02 · Nex Zone' },
+  { id: 'cms', n: '02', name: 'Grid', title: 'Grid Zone', room: 'cms', label: 'Zone 02 · Grid Zone' },
   { id: 'floor-1', n: '1', name: 'First floor', title: 'First floor', room: 'floor1', label: 'First floor' },
   { id: 'floor-2', n: '2', name: 'Second floor', title: 'Second floor', room: 'floor2', label: 'Second floor' },
 ];
@@ -51,11 +51,12 @@ export const EXPERIENCES = [
 // type: image | video | document (PDF) | word | sheet | presentation | youtube | drive | link
 // source: where it came from, as in the real media_asset table: upload | email | link
 export const MEDIA = [
-  // The Grid's and the Nex's introduction films, at drava.technology's own /grid-video and /nex-video
-  // (outside this site's folder: drava-web's next.config.ts sends them to the R2 bucket drava-videos);
-  // in development vite.config.js plays them from media-source/ (or the bucket, where that folder isn't).
-  { id: 'media-grid-intro', name: 'DRAVA-GRID Introduction.mp4', type: 'video', source: 'upload', url: '/grid-video', sizeBytes: 90831637, createdAt: '2026-12-11T13:08:00.000Z' },
-  { id: 'media-nex-intro', name: 'DRAVA-NEX Introduction.mp4', type: 'video', source: 'upload', url: '/nex-video', sizeBytes: 90344960, createdAt: '2026-12-11T13:07:00.000Z' },
+  // The Grid's and the Nex's introduction films, from the R2 bucket drava-videos itself (FILM_BASE,
+  // config.js: drava.technology's /grid-video and /nex-video redirect there, and a redirect breaks
+  // CORS); in development /grid-video and /nex-video, which vite.config.js plays from media-source/
+  // (or the bucket, where that folder isn't).
+  { id: 'media-grid-intro', name: 'DRAVA-GRID Introduction.mp4', type: 'video', source: 'upload', url: FILM_BASE ? `${FILM_BASE}/drava-grid-introduction.mp4` : '/grid-video', sizeBytes: 90831637, createdAt: '2026-12-11T13:08:00.000Z' },
+  { id: 'media-nex-intro', name: 'DRAVA-NEX Introduction.mp4', type: 'video', source: 'upload', url: FILM_BASE ? `${FILM_BASE}/drava-nex-introduction.mp4` : '/nex-video', sizeBytes: 90344960, createdAt: '2026-12-11T13:07:00.000Z' },
   { id: 'media-film', name: 'Brand film.mp4', type: 'video', source: 'upload', url: `${MEDIA_BASE}/brandfilm.mp4`, sizeBytes: 107829069, createdAt: '2026-09-30T06:40:00.000Z' },
   // Project photos (public/cms/media/, resized to 1920 px)
   { id: 'media-bial-live-action-02', name: 'BIAL - Live Action 02.jpg', type: 'image', source: 'upload', url: url('cms/media/bial-live-action-02.jpg'), sizeBytes: 291906, createdAt: '2026-09-30T06:28:00.000Z' },

@@ -344,7 +344,6 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); }
 .pl-layout .pl-th b { font-size: 10px; color: var(--fg); }
 .pl-lt { display: grid; width: 100%; aspect-ratio: 16 / 9; gap: 3px; flex: none; }
 .pl-lt i { border-radius: 1px; background: currentColor; opacity: 0.35; }
-.pl-layout .pl-lt { flex: 1; min-height: 0; aspect-ratio: auto; }
 .pl-lt.sm { width: 16px; aspect-ratio: 16 / 9; gap: 1px; margin-top: 2px; color: var(--fg); }
 .pl-lt.sm i { border-radius: 1px; }
 .pl-tile .pl-foot-row { margin-top: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -418,11 +417,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .pd-input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 30%, transparent); }
 .pd-input.mono { font-family: var(--mono); font-size: 13px; letter-spacing: 0; }
 .pd-err { margin: 0; font-size: 13px; color: var(--danger); }
-.pd-layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.pd-lay { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--muted-fg); font-size: 13px; text-align: center; }
-.pd-lay span { color: var(--fg); }
-.pd-lay:hover { border-color: var(--input); }
-.pd-lay.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); background: color-mix(in oklab, var(--primary) 6%, transparent); }
 .pg-list { max-height: 18rem; overflow-y: auto; display: grid; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 4px; }
 .pg-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 3px; font-size: 14px; }
 .pg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -683,5 +677,29 @@ html:not(.light) .cv-tile.new { background: none; }
   .st-plan dl { grid-template-columns: 7rem 1fr; }
   .modal.pd { padding: 20px 16px; }
   .pd-foot { margin: 0 -16px -20px; padding: 14px 16px; flex-wrap: wrap; }
-  .pd-layouts { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Snap layouts (push/snap.js), as Windows 11 draws them: little screens split into their parts,
+   every part a button that lights when pointed at. In a menu, the Layout dialog, and Send to. */
+.snap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 8px 8px; }
+.snap-o { display: grid; gap: 6px; align-content: start; }
+.snap-o > span { font-size: 12px; line-height: 1.25; color: var(--muted-fg); text-align: center; }
+.snap-o.on > span { color: var(--fg); }
+.snap .snap-l { display: grid; aspect-ratio: 16 / 9; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.snap .snap-o.on .snap-l { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.snap .snap-l > button.snap-z { display: block; width: auto; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--input); border-radius: 3px; background: var(--muted); cursor: pointer; transition: background-color 0.12s, border-color 0.12s; }
+.snap .snap-l > button.snap-z.full { background: color-mix(in oklab, var(--primary) 20%, var(--muted)); }
+.snap .snap-l > button.snap-z:hover, .snap .snap-l > button.snap-z:active, .snap .snap-l > button.snap-z:focus-visible { background: var(--primary); border-color: var(--primary); outline: none; }
+.snap.named { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; padding: 0; }
+.menu.dd .snap-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; font-size: 14px; color: var(--muted-fg); }
+.menu.dd .snap-head small { margin-left: auto; font-size: 11px; }
+/* Send to: each screen's row, with its layouts behind a button at the end. */
+.menu.dd.send-menu { max-height: min(84svh, 40rem); overflow-y: auto; }
+.menu.dd .dd-srow { display: flex; align-items: center; gap: 2px; }
+.menu.dd .dd-srow > button[data-id] { flex: 1; min-width: 0; }
+.menu.dd .dd-srow > button.dd-snapbtn { flex: none; width: auto; padding: 6px 7px; color: var(--muted-fg); }
+.menu.dd .dd-srow > button.dd-snapbtn[aria-expanded="true"] { background: var(--accent); color: var(--ink); }
+.menu.dd .dd-snap { margin: 2px 0 4px; border-radius: 4px; background: color-mix(in oklab, var(--muted) 45%, transparent); }
+.menu.dd .dd-snap .snap { padding: 8px; }
+
+@media (max-width: 640px) { .snap.named { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

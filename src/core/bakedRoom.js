@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The look of a client's baked room model (its light baked into each material's emissive map), as
 // the reference viewers show it: room reflections and a gloss floor. Used by the Welcome Zone's and
@@ -48,6 +49,41 @@ export function roomReflections(renderer, model, { boxMin: min, boxMax: max, isF
     }
   });
   model.userData.reflectionTargets = [room, floor];   // keep them alive while the model uses them
+}
+
+/**
+ * The ceiling's stretch fabric made square (the client's call, 2026-12-12), in the client's models
+ * where it is a round disc of light (`light`, flat, facing down) in a thin black ring (`rim`). The
+ * light keeps its mesh (the Environment page's lights drive its material) and gets a square face
+ * as wide as the disc was; the ring becomes a square frame of the same width and depth. Run it on
+ * the loaded model before roomReflections, so the reflections show the square too. The floor's
+ * baked light under it stays as it was baked (a soft round pool): only a new bake changes that.
+ */
+export function squareDisc(model, { light = 'Ceiling_Disc_Light', rim = 'Ceiling_Disc_Rim' } = {}) {
+  const disc = model.getObjectByName(light);
+  if (!disc?.isMesh) return;
+  disc.geometry.computeBoundingBox();
+  const b = disc.geometry.boundingBox;
+  const c = b.getCenter(new THREE.Vector3());
+  const side = b.max.x - b.min.x;
+  // A plane faces +z: turned a quarter about x, it faces down, at the disc's height and centre.
+  disc.geometry = new THREE.PlaneGeometry(side, side).rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
+
+  const ring = model.getObjectByName(rim);
+  if (!ring?.isMesh) return;
+  ring.geometry.computeBoundingBox();
+  const r = ring.geometry.boundingBox;
+  const t = Math.max(0.01, (r.max.x - r.min.x - side) / 2);   // the ring's width outside the light
+  const depth = r.max.y - r.min.y, y = (r.max.y + r.min.y) / 2;
+  const out = side + 2 * t;
+  const bar = (w, d, x, z) => new THREE.BoxGeometry(w, depth, d).translate(x, y, z);
+  ring.geometry = mergeGeometries([
+    bar(out, t, c.x, c.z - side / 2 - t / 2), bar(out, t, c.x, c.z + side / 2 + t / 2),
+    bar(t, side, c.x - side / 2 - t / 2, c.z), bar(t, side, c.x + side / 2 + t / 2, c.z),
+  ]);
+  // The ring's own material is baked into a map laid out for the round ring: black metal of its
+  // own instead. No glow (emissive 0), so the reflections capture it black, not as a light.
+  ring.material = new THREE.MeshStandardMaterial({ color: 0x030405, emissive: 0x000000, metalness: 0.75, roughness: 0.25 });
 }
 
 /** Patch a material's environment lookup to reflect off the room's box instead of infinitely far away. */
@@ -154,6 +190,7 @@ export function glossFloor(floor) {
   mirror.position.set(top3.x, top3.y + 0.0015, top3.z);
   mirror.name = 'gloss-floor';
   mirror.raycast = () => {};
+  mirror.getRenderTarget().isMirror = true;   // screens see it and draw in the room's own light (WallDisplay)
   return mirror;
 }
 

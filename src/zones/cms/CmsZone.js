@@ -9,7 +9,7 @@ import { RoomDevices } from './RoomDevices.js';
 import { LiveView } from './LiveView.js';
 import { loadState, openChannel, resolveContent } from './shared/state.js';
 import { WALLS as CANVAS_IDS, loadPush, openPushChannel, resolvePush } from './push/state.js';
-import { setPushState } from './push/board.js';
+import { setPushLook, setPushState } from './push/board.js';
 import { setBoard, syncBoards } from './shared/render.js';
 import { SCREENS as CMS_SCREENS, SCREEN_ZONES } from './shared/seed.js';
 import { ENTRY, KIOSK, ROOM, SCREEN_H, SCREEN_W, SCREEN_Y, SCREEN_Z, WALL_SCREENS, buildKiosk, buildRoom, buildWall } from './room.js';
@@ -184,6 +184,7 @@ export class CmsZone {
     // board.js draws what isn't one plain picture: a split screen, a shared canvas, pen notes.
     this.push = loadPush();
     setPushState(this.push);
+    setPushLook({ line: 2 });   // the canvas's grid lines, thick enough to read across the room
     this.pushChannel = openPushChannel((msg) => {
       if (msg?.type === 'state') { this.push = msg.state; setPushState(this.push); this.#showPush(); }
       if (msg?.type === 'video') { this.canvasWalls[msg.screenId]?.command(msg.action, msg.value); this.#videoStates(); }
@@ -448,7 +449,7 @@ export class CmsZone {
     // What it shows now, from whichever pushed.
     const screen = from === 'push' ? this.push.screens.find((x) => x.id === s.id) : this.state.screens.find((x) => x.id === s.id);
     const r = screen && (from === 'push' ? resolvePush(this.push, s.id) : resolveContent(this.state, screen));
-    const what = r?.kind === 'whiteboard' ? `Whiteboard · ${r.title}` : r?.kind === 'push-board' ? 'The shared canvas' : r?.kind === 'push-split' ? 'A split screen' : r?.title ?? '';
+    const what = r?.kind === 'whiteboard' ? `Whiteboard · ${r.title}` : r?.kind === 'push-board' ? 'The shared canvas' : r?.kind === 'push-split' ? 'A split screen' : r?.kind === 'push-card' ? 'A whiteboard' : r?.title ?? '';
     this.app.hud.info(null);
     this.liveView.show(zone, s.id, { where: meta.label, name: screen?.name ?? s.name, what });
     if (!this.done.has('remote')) {
@@ -714,7 +715,7 @@ export class CmsZone {
     if (!COACH || !this.pages.canvas || this.app.zone !== this) return;
     const beacon = this.mode === 'play' && !this.busy && !this.going && !player.scripted && !this.done.has('kiosk') && this.screenMode === 'canvas';
     hud.beacon(beacon ? this.#onScreen(this.page.backing.getWorldPosition(this.#kioskAt)) : null, coarse.matches ? ROOM_GUIDE.beacon.tap : ROOM_GUIDE.beacon.click);
-    const tags = this.mode === 'kiosk' && !this.busy && this.screenMode === 'canvas' && (this.guideStep === 'throw' || performance.now() < this.tagsUntil);
+    const tags = this.mode === 'kiosk' && !this.busy && this.screenMode === 'canvas' && (this.guideStep === 'throw' || this.guideStep === 'board' || performance.now() < this.tagsUntil);
     hud.tags(tags ? WALL_TAGS.map((v, i) => {
       const p = this.#onScreen(v);
       return p && { x: p.x, y: Math.max(p.y + 6, 72), text: ROOM_GUIDE.walls[WALL_WORDS[i]] };

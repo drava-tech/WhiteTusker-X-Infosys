@@ -19,7 +19,8 @@ import { Mirror, esc, h, icon, typeIcon } from '../app/ui.js';
 import { mediaContent } from '../shared/state.js';
 import { drawItem, drawStrokes } from './board.js';
 import { MARKS } from './chrome.js';
-import { EDGES, EDGE_LABELS, ZONES, baseId, isLocal, zoneOf } from './state.js';
+import { layoutThumb, onSnap, snapPicker } from './snap.js';
+import { EDGES, EDGE_LABELS, ZONES, baseId, isLocal, pushable, zoneOf } from './state.js';
 
 /** The screens grouped by zone, as the Nex lists them; screens added here (no zone) last. */
 const byZone = (app) => [...ZONES.map((z) => ({ label: z.label, list: app.state.screens.filter((s) => s.zone === z.id) })),
@@ -235,13 +236,12 @@ export function initCanvas(app, el) {
   }, { root: el });
 
   function cardMarkup(it) {
-    const local = isLocal(it);
     return `<div class="pc-body">${it.kind === 'note' ? '<textarea class="pc-note" placeholder="Type a note…" aria-label="Note" spellcheck="false"></textarea>' : ''}
         <svg class="pc-card-ink" preserveAspectRatio="none"></svg><div class="pc-vc" hidden></div></div>
       <div class="pc-cc pc-cname"><span></span><span class="pc-live" hidden></span></div>
       <button type="button" class="pc-cc pc-sq pc-cx" data-act="remove-card" aria-label="Remove from canvas" title="Remove from canvas">${icon('X')}</button>
       <span class="pc-cc pc-sq pc-cgrip" title="Drag to move">${icon('GripVertical')}</span>
-      ${local ? '' : `<button type="button" class="pc-cc pc-sq pc-csend" data-act="send" aria-label="Send to a screen" title="Send to a screen">${icon('Monitor')}</button>`}
+      ${!pushable(it) ? '' : `<button type="button" class="pc-cc pc-sq pc-csend" data-act="send" aria-label="Send to a screen" title="Send to a screen">${icon('Monitor')}</button>`}
       <button type="button" class="pc-cc pc-sq pc-cfold" data-act="fold" aria-label="Show or hide the card's tools" title="Tools">${icon('ChevronUp')}</button>
       <div class="pc-cc pc-ctools" role="toolbar" aria-label="Card tools"></div>
       <span class="pc-cc pc-sq pc-resize" title="Resize">${icon('MoveDiagonal2')}</span>
@@ -290,7 +290,10 @@ export function initCanvas(app, el) {
       }
       // Live on a screen (and the screens linked with it), while it still shows this media.
       const on = it.liveOn && app.screen(it.liveOn);
-      const live = m && on && !on.blanked && (on.mediaId === it.mediaId || Object.values(on.zoneMedia ?? {}).includes(it.mediaId)) ? [on.name, ...app.linkedWith(on.id).map((x) => app.screen(x)?.name).filter(Boolean)] : [];
+      // A whiteboard: every screen (or part of one) showing it.
+      const live = it.kind === 'board'
+        ? state.screens.filter((s) => !s.blanked && !state.share.includes(s.id) && (s.layout === 'single' ? s.boardId === it.id : Object.values(s.zoneBoards ?? {}).includes(it.id))).map((s) => s.name)
+        : m && on && !on.blanked && (on.mediaId === it.mediaId || Object.values(on.zoneMedia ?? {}).includes(it.mediaId)) ? [on.name, ...app.linkedWith(on.id).map((x) => app.screen(x)?.name).filter(Boolean)] : [];
       const chipHtml = live.length ? `<i></i>Live on ${esc(live.join(', '))}` : '';
       if (c.chip !== chipHtml) {
         const chip = c.el.querySelector('.pc-live');
@@ -635,7 +638,7 @@ export function initCanvas(app, el) {
     }
     // Moving a card. What's under the pointer is looked up before anything moves: asked after the
     // card's move, it would make the browser lay the page out there and then, on every move.
-    const local = isLocal(g.it);   // notes and whiteboards stay on the canvas
+    const local = !pushable(g.it);   // a note stays on the canvas
     const over = local ? null : slotAt(e.clientX, e.clientY);
     g.moved ||= Math.hypot(dx, dy) > 4;
     g.it.x = Math.round(g.x + dx / view.scale);
@@ -684,7 +687,7 @@ export function initCanvas(app, el) {
     const t = e.type === 'pointerup' ? d.target : null;
     if (!t) {
       // Let go fast (and not on a screen): a throw. Otherwise it's put down where it is.
-      const v = e.type === 'pointerup' && !isLocal(d.it) ? releaseSpeed(d.samples, performance.now()) : [0, 0];
+      const v = e.type === 'pointerup' && pushable(d.it) ? releaseSpeed(d.samples, performance.now()) : [0, 0];
       if (Math.hypot(...v) > THROW.speed) glide(d.it, d.cel, v);
       else { app.commit(); app.signal({ name: 'card-move' }); }   // put down: the walkthrough's "move your card"
       return;
@@ -1047,16 +1050,52 @@ function makePdf(jpeg, w, h) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-/** "Send to": every paired screen, its status, which are on an edge or showing the canvas. */
+/**
+ * "Send to": every paired screen, its status, which are on an edge or showing the canvas. Tap a
+ * screen to send the card to all of it, or open the screen's layouts (the button at the end of its
+ * row, showing its layout now) and tap a part, as Windows snaps a window: the screen takes that
+ * layout and the card goes into that part (act.snap).
+ */
 export function sendMenu(app, anchor, mediaId, { cardId = null } = {}) {
   const placed = new Set(EDGES.flatMap((e) => app.state.slots[e]).filter(Boolean).map(baseId));
-  const row = (s) => `<button data-id="${esc(s.id)}" class="${app.state.share.includes(s.id) ? 'dim' : ''}"><i class="pc-dot ${app.status(s).dot}"></i>${esc(s.name)}${app.state.share.includes(s.id) ? '<small class="dd-side ok">sharing</small>' : placed.has(s.id) ? '<small class="dd-side">on edge</small>' : ''}</button>`;
+  const row = (s) => {
+    const sharing = app.state.share.includes(s.id);
+    return `<div class="dd-srow"><button data-id="${esc(s.id)}" class="${sharing ? 'dim' : ''}"><i class="pc-dot ${app.status(s).dot}"></i>${esc(s.name)}${sharing ? '<small class="dd-side ok">sharing</small>' : placed.has(s.id) ? '<small class="dd-side">on edge</small>' : ''}</button>
+      <button type="button" class="dd-snapbtn" data-snapfor="${esc(s.id)}" aria-expanded="false" ${sharing ? 'disabled' : ''} title="Send into a part of the screen" aria-label="${esc(s.name)}: send into a part of the screen">${layoutThumb(s.layout, 'sm')}</button></div>
+      <div class="dd-snap" data-snapof="${esc(s.id)}" hidden></div>`;
+  };
   const groups = byZone(app);
   app.dropdown(anchor, `<div class="dd-label">Send to</div>
     ${groups.length ? groups.map((g) => `<hr><div class="dd-zone">${esc(g.label)}</div>${g.list.map(row).join('')}`).join('') : '<p class="dd-empty">No screens yet.</p>'}`, {
-    align: 'start', width: 230,
+    align: 'start', width: 264,
     onMount(menu, close) {
+      menu.classList.add('send-menu');
+      onSnap(menu, (l, z, b) => {
+        const id = b.closest('[data-snapof]')?.dataset.snapof;
+        if (!id) return;
+        close();
+        app.act.snap(id, l, z, { mediaId, cardId, via: 'send' });
+      });
       menu.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-snapfor]');
+        if (t) {
+          // One screen's layouts open at a time; the menu moves up if they'd run off the page.
+          if (t.disabled) return;
+          const open = t.getAttribute('aria-expanded') !== 'true';
+          for (const x of menu.querySelectorAll('[data-snapfor]')) x.setAttribute('aria-expanded', 'false');
+          for (const x of menu.querySelectorAll('[data-snapof]')) x.hidden = true;
+          if (open) {
+            const box = menu.querySelector(`[data-snapof="${CSS.escape(t.dataset.snapfor)}"]`);
+            if (!box.firstChild) box.innerHTML = snapPicker(app.screen(t.dataset.snapfor), { state: app.state });
+            box.hidden = false;
+            t.setAttribute('aria-expanded', 'true');
+            const r = menu.getBoundingClientRect();
+            if (r.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, innerHeight - 8 - r.height)}px`;
+            box.scrollIntoView({ block: 'nearest' });
+          }
+          return;
+        }
+        if (e.target.closest('.dd-snap')) return;
         const id = e.target.closest('[data-id]')?.dataset.id;
         if (!id) return;
         close();

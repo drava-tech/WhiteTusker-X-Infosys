@@ -20,12 +20,12 @@ import '@fontsource-variable/inter';
 import '../app/cms.css';
 import '../app/pages.css';
 import './push.css';
-import './board.js';
+import { setPushState } from './board.js';
 
 import { EMAIL_MEDIA, MEDIA } from '../shared/seed.js';
 import { dropdown, esc, h, icon, modal } from '../app/ui.js';
 import {
-  BOARD_COLOR, CODE_CHARS, EDGES, ENTER, LAYOUTS, MAX_ON_EDGE, NOTE_COLOR, PAIR_MS, SCREENS, USER, ZONES, baseId, clearPush, isLocal, layoutOf,
+  BOARD_COLOR, CODE_CHARS, EDGES, ENTER, LAYOUTS, MAX_ON_EDGE, NOTE_COLOR, PAIR_MS, SCREENS, USER, ZONES, baseId, boardOf, clearPush, isLocal, layoutOf,
   newScreenId, openPushChannel, part, savePush, seedPush,
 } from './state.js';
 import { initBar } from './chrome.js';
@@ -133,6 +133,8 @@ const status = (s) => (!s.paired ? { dot: 'none', text: 'Not paired' } : connect
 const zoneMeta = (s) => ZONES.find((z) => z.id === s?.zone) ?? null;
 /** A screen's name, with its zone when it isn't the Nex wall's own room ("Bay 1 · Zone 04"). */
 const label = (s) => { const z = zoneMeta(s); return z && z.id !== 'cms' ? `${s.name} · ${z.name}` : s?.name ?? ''; };
+/** A screen's name with the part of it, for a split screen: "Centre wall · Right". */
+const where = (s, zoneId) => { const z = s.layout !== 'single' && layoutOf(s.layout).zones.find((x) => x.id === zoneId); return z ? `${label(s)} · ${z.label}` : label(s); };
 /** The zone whose screens fill the edges, if one does. */
 function zoneOnEdges() {
   const ids = [...new Set(EDGES.flatMap((e) => state.slots[e]).filter(Boolean).map(baseId))];
@@ -222,6 +224,35 @@ const fromSaved = (c) => ({
   ink: c.ink?.canvas ? structuredClone(c.ink) : blankInk(),
 });
 
+/** A copy of o without key k. */
+const omit = (o, k) => { const c = { ...o }; delete c[k]; return c; };
+
+/**
+ * A whiteboard on a screen (a part of it: zoneId), and on the screens linked with it: act.push for
+ * a whiteboard card. The screen keeps the card's id (boardId, or zoneBoards[part]) and draws the
+ * board as it is now (board.js), so what's written on it shows there stroke by stroke.
+ */
+function pushBoard(screenId, card, { zoneId = null, via = 'throw' } = {}) {
+  const s = screen(screenId);
+  if (!s) return;
+  if (state.share.includes(screenId)) { notify(`“${s.name}” is showing your canvas`, { tone: 'err', description: 'Stop sharing to send to it.' }); return; }
+  const linked = s.layout === 'single' && !zoneId ? linkedWith(screenId).filter((id) => !state.share.includes(id) && screen(id)?.layout === 'single') : [];
+  const ids = [screenId, ...linked];
+  for (const id of ids) {
+    const t = screen(id);
+    if (t.layout !== 'single') { const z = zoneId ?? zonesOf(t)[0].id; t.zoneBoards = { ...t.zoneBoards, [z]: card.id }; t.zoneMedia = omit(t.zoneMedia, z); }
+    else { t.boardId = card.id; t.mediaId = null; }
+    t.blanked = false;
+    t.enter = ENTER[edgeOf(id)] ?? 'up';
+  }
+  for (const it of state.items) if (ids.includes(it.liveOn)) it.liveOn = null;
+  card.liveOn = screenId;
+  commit({ name: 'push', ids, via, board: true });
+  const msg = `Showing the whiteboard on ${where(s, zoneId ?? zonesOf(s)[0].id)}${linked.length === 1 ? ' and 1 linked screen' : linked.length > 1 ? ` and ${linked.length} linked screens` : ''}`;
+  if (connected(screenId)) notify(msg);
+  else notify(`${msg}, but no display is connected`, { tone: 'warn', description: `It will appear when “${s.name}” comes back online.` });
+}
+
 const act = {
   /**
    * Show media on a screen (a part of it: zoneId), and on the screens linked with it. cardId:
@@ -229,17 +260,19 @@ const act = {
    * via: how it was sent (throw | drop | send | library), for the walkthrough.
    */
   push(screenId, mediaId, { cardId = null, zoneId = null, keep = false, via = 'throw' } = {}) {
+    let card = cardId ? state.items.find((i) => i.id === cardId) : null;
+    // A whiteboard card (dragged, thrown or sent like any other) goes to the screen as a whiteboard.
+    if (card?.kind === 'board') { pushBoard(screenId, card, { zoneId, via }); return; }
     const s = screen(screenId), m = media(mediaId);
     if (!s || !m) return;
     if (state.share.includes(screenId)) { notify(`“${s.name}” is showing your canvas`, { tone: 'err', description: 'Stop sharing to send to it.' }); return; }
-    let card = cardId ? state.items.find((i) => i.id === cardId) : null;
     if (!card && keep) card = state.items.find((i) => i.mediaId === m.id) ?? addCard(m);
     const linked = s.layout === 'single' && !zoneId ? linkedWith(screenId).filter((id) => !state.share.includes(id) && screen(id)?.layout === 'single') : [];
     const ids = [screenId, ...linked];
     for (const id of ids) {
       const t = screen(id);
-      if (t.layout !== 'single') t.zoneMedia = { ...t.zoneMedia, [zoneId ?? zonesOf(t)[0].id]: m.id };
-      else t.mediaId = m.id;
+      if (t.layout !== 'single') { const z = zoneId ?? zonesOf(t)[0].id; t.zoneMedia = { ...t.zoneMedia, [z]: m.id }; t.zoneBoards = omit(t.zoneBoards, z); }
+      else { t.mediaId = m.id; t.boardId = null; }
       t.blanked = false;
       t.enter = ENTER[edgeOf(id)] ?? 'up';
     }
@@ -248,22 +281,28 @@ const act = {
     for (const it of state.items) if (ids.includes(it.liveOn)) it.liveOn = null;
     if (card) card.liveOn = screenId;
     commit({ name: 'push', ids, via });
-    const msg = `Showing “${m.name}” on ${label(s)}${linked.length === 1 ? ' and 1 linked screen' : linked.length > 1 ? ` and ${linked.length} linked screens` : ''}`;
+    const msg = `Showing “${m.name}” on ${where(s, zoneId ?? zonesOf(s)[0].id)}${linked.length === 1 ? ' and 1 linked screen' : linked.length > 1 ? ` and ${linked.length} linked screens` : ''}`;
     if (connected(screenId)) notify(msg);
     else notify(`${msg}, but no display is connected`, { tone: 'warn', description: `It will appear when “${s.name}” comes back online.` });
   },
-  /** A card off the canvas: the screens it is live on go back to idle. */
+  /** A card off the canvas: the screens it is live on go back to idle (every one showing it, for a whiteboard). */
   removeCard(id) {
     const it = state.items.find((i) => i.id === id);
     if (!it) return;
     const live = it.liveOn ? [it.liveOn, ...linkedWith(it.liveOn)] : [];
     for (const sid of live) {
       const s = screen(sid);
-      if (s?.mediaId === it.mediaId) s.mediaId = null;
+      if (it.mediaId && s?.mediaId === it.mediaId) s.mediaId = null;
+    }
+    const boards = it.kind === 'board' ? state.screens.filter((s) => s.boardId === it.id || Object.values(s.zoneBoards ?? {}).includes(it.id)) : [];
+    for (const s of boards) {
+      if (s.boardId === it.id) s.boardId = null;
+      s.zoneBoards = Object.fromEntries(Object.entries(s.zoneBoards ?? {}).filter(([, v]) => v !== it.id));
     }
     state.items = state.items.filter((i) => i !== it);
     delete state.ink.cards[id];
-    commit(live.length ? { name: 'clear', ids: live } : null);
+    const ids = [...new Set([...live, ...boards.map((s) => s.id)])];
+    commit(ids.length ? { name: 'clear', ids } : null);
   },
   /** On the canvas: a new card at x, y (canvas units), or the centre of the view. */
   addCard(mediaId, at = null) {
@@ -383,6 +422,8 @@ const act = {
   /** Take snapshot (a screen's menu): what it shows, with any ink, as a picture in Media. */
   snapshot(id, zone = null) {
     const s = screen(id);
+    const board = boardOf(state, s, zone);
+    if (board) { app.canvas.capture(board, `${s.name} snapshot.png`); return; }
     const m = media(zone ? s?.zoneMedia?.[zone] : s?.mediaId);
     if (!m) return;
     const card = state.items.find((i) => i.liveOn === id && i.mediaId === m.id) ?? { id: '-', mediaId: m.id, w: 1920, h: 1080 };
@@ -392,7 +433,7 @@ const act = {
   idle(id, zone = null) {
     const s = screen(id);
     if (!s) return;
-    if (zone) { const zm = { ...s.zoneMedia }; delete zm[zone]; s.zoneMedia = zm; } else s.mediaId = null;
+    if (zone) { s.zoneMedia = omit(s.zoneMedia, zone); s.zoneBoards = omit(s.zoneBoards, zone); } else { s.mediaId = null; s.boardId = null; }
     s.blanked = false;
     for (const it of state.items) if (it.liveOn === id) it.liveOn = null;
     commit({ name: 'clear', ids: [id] });
@@ -428,12 +469,14 @@ const act = {
   },
   endPairing() { if (state.pairing) { state.pairing = null; sync(); } },
   displayLink: (id) => `${location.origin}/push/display.html?screen=${encodeURIComponent(id)}`,
-  setLayout(id, layout) {
+  /** Split a screen into a layout's parts (LAYOUTS). quiet: no toast (act.snap says what happened). */
+  setLayout(id, layout, { quiet = false } = {}) {
     const s = screen(id);
-    if (!s || s.layout === layout) return;
+    if (!s || !LAYOUTS[layout] || s.layout === layout) return;
     const edge = edgeOf(id);
     s.layout = layout;
     s.zoneMedia = {};
+    s.zoneBoards = {};
     state.links = state.links.map((l) => l.filter((x) => x !== id)).filter((l) => l.length > 1);   // a split screen is never linked
     if (edge) {
       if (layout === 'single') {
@@ -444,7 +487,20 @@ const act = {
       } else state.slots = { ...lift(state.slots, id), [edge]: zonesOf(s).map((z) => part(id, z.id)) };
     }
     commit({ name: 'layout', ids: [id] });
-    notify(`“${s.name}” is now ${LAYOUTS[layout].label.toLowerCase()}`, layout === 'single' ? {} : { description: 'On the canvas its edge splits into these parts; drop media on a part.' });
+    if (!quiet) notify(`“${s.name}” is now ${LAYOUTS[layout].label.toLowerCase()}`, layout === 'single' ? {} : { description: 'On the canvas its edge splits into these parts; drop media on a part.' });
+  },
+  /**
+   * A part of a snap layout tapped (push/snap.js), as Windows snaps a window into it: the screen
+   * takes that layout if it hasn't, and the card (cardId, or the picture mediaId) goes into that part.
+   * With nothing to send, only the layout changes.
+   */
+  snap(id, layout, zoneId, { mediaId = null, cardId = null, via = 'send' } = {}) {
+    const s = screen(id);
+    if (!s || !LAYOUTS[layout]) return;
+    if (!mediaId && !cardId) { act.setLayout(id, layout); return; }
+    if (state.share.includes(id)) { notify(`“${s.name}” is showing your canvas`, { tone: 'err', description: 'Stop sharing to send to it.' }); return; }
+    act.setLayout(id, layout, { quiet: true });
+    act.push(id, mediaId, { cardId, zoneId: layout === 'single' ? null : zoneId, via });
   },
 
   /* groups */
@@ -712,6 +768,8 @@ const parts = [
 ];
 
 function render() {
+  // This page draws what's drawn on a screen too (a whiteboard faint behind its screen's name, edges.js).
+  setPushState(state);
   for (const p of parts) p.render();
   emit();
 }

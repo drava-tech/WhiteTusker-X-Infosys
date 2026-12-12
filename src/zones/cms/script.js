@@ -4,10 +4,10 @@
 
 export const LINES = {
   arrival: [
-    'This is Zone 2, the Nex Zone. One kiosk, three screens on the wall in front of you, and the room itself, all run from that kiosk.',
+    'This is Zone 2, the Grid Zone. One kiosk, three screens on the wall in front of you, and the room itself, all run from that kiosk.',
     'Step up to it and take control. The switch at the top turns it from our Nex to the Grid.',
   ],
-  back: 'Back in Zone 2, the Nex Zone. The kiosk is still yours.',
+  back: 'Back in Zone 2, the Grid Zone. The kiosk is still yours.',
   kioskIn: {
     cms: 'This is our Nex, the one that runs every screen in the centre. Assign something to a screen, or drag it onto one in Broadcast, and watch the walls. Pick the first or second floor, and it reaches the screens on those floors too.',
     canvas: 'This is the Grid. Drag something from the library onto the canvas, then throw it toward a screen. The floors along the top put another floor’s screen on the edges.',
@@ -84,14 +84,14 @@ export const CARDS = {
 // The Grid's walkthrough on the kiosk (push/guide.js): no popups. It starts by itself, and a small
 // animated hand shows each move on the real console; doing it finishes the step. What to do is
 // written in a panel in the page's bottom left corner: one short instruction per step, with Skip
-// tour always there. "Tap" reads "Click" with a mouse. Five steps, the essentials; left out on
+// tour always there. "Tap" reads "Click" with a mouse. Six steps, the essentials; left out on
 // purpose: what needs the internet (Browser, YouTube, Mail, the drives) and the meeting features
 // (Invite, Cast, Scan to send files).
 export const GRID_TOUR = {
   labels: { step: 'Step', of: 'of', done: 'Done', skipStep: 'Skip step', end: 'Skip tour', closeFirst: 'First close the window that’s open, then carry on.' },
   chapters: [
     { title: 'Put something on the wall', short: 'Drag it, throw it' },
-    { title: 'Draw, share and set the room', short: 'Pen, share the canvas, lights' },
+    { title: 'Draw, share and set the room', short: 'Pen, whiteboard, share the canvas, lights' },
   ],
   finish: { title: 'You’re ready', body: 'Help (?) at the top right replays the tour.' },
   menu: { title: 'How to use the Grid', all: 'Take the whole tour', site: 'More on drava.technology' },
@@ -102,6 +102,12 @@ export const GRID_TOUR = {
     pen: {
       title: 'Pick the pen', body: 'Tap the pen at the top left.',
       draw: { title: 'Now write', body: 'Draw anywhere on the canvas or on a card.' },
+    },
+    board: {
+      title: 'Put a whiteboard on a screen', body: 'Tap Whiteboard on the left-hand rail: a blank board opens on the canvas.',
+      pen: { title: 'Pick the pen', body: 'Tap the pen at the top left.' },
+      write: { title: 'Write on it', body: 'Draw on the whiteboard: a word, a line, anything.' },
+      throw: { title: 'Send it to a screen', body: 'Grab the whiteboard and flick it toward a screen, or tap its screen button and pick one. The screen shows what you wrote.' },
     },
     share: { title: 'Share the whole canvas', body: 'Press and hold an empty part of the canvas until it lifts, then throw it at a screen.' },
     env: { title: 'The room’s lights', body: 'Tap Environment at the bottom right to switch, dim and colour the lights.' },
@@ -122,6 +128,7 @@ export const ROOM_GUIDE = {
       'Drag a picture from the library onto the canvas.',
       'Throw the card toward a screen: up, left or right.',
       'Or use the screen button beside a card and pick a wall.',
+      'Open a whiteboard from the left-hand rail, write on it, and throw it at a screen.',
       'Help (?) on the kiosk replays the tour, step by step.',
     ],
   },

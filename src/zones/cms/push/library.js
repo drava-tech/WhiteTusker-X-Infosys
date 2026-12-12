@@ -11,7 +11,8 @@
 
 import { bytes, dropdown, esc, h, icon } from '../app/ui.js';
 import { justDragged, mark, startDrag } from './drag.js';
-import { EDGES, EDGE_LABELS, LAYOUTS, MAILBOX, layoutOf } from './state.js';
+import { onSnap, snapPicker } from './snap.js';
+import { EDGES, EDGE_LABELS, MAILBOX, baseId } from './state.js';
 
 const PLACES = [['online', 'Online'], ['local', 'Local']];
 const SOURCES = [['all', 'All media'], ['upload', 'Uploads'], ['email', 'Mail'], ['download', 'Saved here']];
@@ -22,11 +23,6 @@ const LIMIT = 500 * 1024 * 1024;   // the workspace's storage, as the Grid's pla
 const NEW_MS = 5 * 60e3;
 const STATUS = { queued: 'Waiting…', preparing: 'Preparing…', uploading: 'Uploading', saving: 'Saving…', done: 'Uploaded', error: 'Failed', cancelled: 'Cancelled' };
 
-/** The Grid's layout thumbnail: its parts as little blocks. */
-export const layoutThumb = (id, cls = '') => {
-  const L = layoutOf(id);
-  return `<span class="pl-lt ${cls}" style="grid-template-columns:${L.columns};grid-template-rows:${L.rows}" aria-label="${esc(L.label)}">${L.zones.map((z) => `<i style="grid-area:${z.area}"></i>`).join('')}</span>`;
-};
 const fmtSize = (n) => (n == null ? '—' : n < 1024 ? `${n} B` : bytes(n).replace(/\.0 /, ' '));
 /** "43 MB", "0.8 MB": the storage line's sizes. */
 const mb = (n) => { const v = n / 1048576; return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')} MB`; };
@@ -326,9 +322,9 @@ export function initLibrary(app, lib) {
     const s = app.screen(id);
     dialog({
       title: `Layout for “${esc(s.name)}”`, cls: 'mid',
-      description: 'Split the screen into parts; each part shows its own media. A split screen is never linked: splitting unlinks it.',
-      body: `<div class="pd-layouts">${Object.values(LAYOUTS).map((L) => `<button type="button" class="pd-lay ${s.layout === L.id ? 'on' : ''}" data-l="${L.id}">${layoutThumb(L.id)}<span>${esc(L.label)}</span></button>`).join('')}</div>`,
-      onMount(el, close) { el.addEventListener('click', (e) => { const l = e.target.closest('[data-l]')?.dataset.l; if (l) { close(); app.act.setLayout(id, l); } }); },
+      description: 'Tap any part of a layout to split the screen that way; each part shows its own media. A split screen is never linked: splitting unlinks it.',
+      body: snapPicker(s, { state: app.state, labels: true }),
+      onMount(el, close) { onSnap(el, (l) => { close(); app.act.setLayout(id, l); }); },
     });
   }
 

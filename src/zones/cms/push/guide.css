@@ -34,6 +34,7 @@ html.light .pg-ring { border-color: var(--ink); }
 /* What the hand carries: a file's picture, a card, or the canvas itself. */
 .pg-ghost { position: fixed; left: 0; top: 0; width: 120px; height: 68px; border-radius: 4px; background: var(--muted) center / cover no-repeat; box-shadow: 0 0 0 2px var(--primary), 0 12px 24px rgba(0, 0, 0, 0.5); }
 .pg-ghost.file { background-color: color-mix(in oklab, var(--primary) 18%, var(--card)); }
+.pg-ghost.board { width: 120px; height: 68px; background-color: #1f4d36; }   /* a whiteboard: BOARD_COLOR (state.js) */
 .pg-ghost.canvas { width: 168px; height: 95px; border-radius: 6px; background-color: var(--bg); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 12px 12px; box-shadow: 0 0 0 2px var(--primary), 0 0 0 6px color-mix(in oklab, var(--primary) 25%, transparent), 0 12px 24px rgba(0, 0, 0, 0.5); }
 
 /* The hand: its tip (or palm) at its point; a lime touch where it presses. */

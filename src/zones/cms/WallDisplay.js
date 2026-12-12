@@ -4,13 +4,44 @@ import { contentKey } from './shared/state.js';
 
 const CANVAS_H = 720;   // drawn content is this tall and as wide as the screen's shape
 const FADE = 0.45;          // seconds to crossfade from one item to the next
-const LEVEL = 0.86;         // under full white, so bright content doesn't bloom into a haze
-const BOARD_LEVEL = 0.5;    // a whiteboard is a wall of white: lower still, so the ink stays readable
+const LEVEL = 1;            // pictures show at their own brightness (see untone below)
+const BOARD_LEVEL = 0.6;    // a whiteboard is a wall of white: lower, so the ink stays readable (about 80 % on screen)
 const OSD = { w: 640, h: 120, height: 0.13, bottom: 0.08, hold: 2.2 };   // the volume overlay: canvas, share of the screen's height, from the foot, seconds shown
 // show(r, { enter }): the new item slides in instead of fading, as on Push's displays (1.5 s,
 // easing out). enter: which way it moves; where it starts, in the screen's UV space.
 const SLIDE_S = 1.5;
 const SLIDE_FROM = { up: [0, -1], left: [1, 0], right: [-1, 0] };
+
+// Walls show what they're given in the colours a screen would: as the kiosk shows the same picture.
+// The room is drawn through ACES tone mapping (Engine.js), which darkens dark greys and dims bright
+// colours; a screen undoes it before it happens (untone: the exact inverse of three's ACES, this
+// version's), so after the room's tone mapping its pixels come out as the picture's. Both ways the
+// room is drawn reach the same result: into the composer's buffer (three leaves tone mapping to its
+// OutputPass) and straight to the canvas (/room/: tone mapping and sRGB at the end of this shader).
+// A floor's mirror sees the screen in the room's own light, as it sees everything else.
+const ACES_IN = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777);
+const ACES_OUT = new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
+const glslMat3 = (m) => `mat3(${m.elements.map((v) => v.toPrecision(9)).join(', ')})`;
+const UNTONE = /* glsl */ `
+  // three's ACESFilmicToneMapping, backwards: ACESOutputMat, then the RRT + ODT fit (a quadratic per
+  // channel), then ACESInputMat, then the exposure. A colour the fit can't reach is first moved
+  // toward its own grey (none below 0), then dimmed a little (none above 0.99: white shows 254 of
+  // 255). What comes out may be negative in a channel: the buffer keeps it, and the room's tone
+  // mapping brings it back to the colour asked for.
+  vec3 untone(vec3 lin){
+    vec3 t = ${glslMat3(ACES_OUT.clone().invert())} * lin;
+    float grey = dot(lin, vec3(0.2126, 0.7152, 0.0722));
+    float lo = min(t.r, min(t.g, t.b));
+    if (lo < 0.0) t = grey + (t - grey) * (grey / (grey - lo));
+    float hi = max(t.r, max(t.g, t.b));
+    if (hi > 0.99) t *= 0.99 / hi;
+    t = max(t, 0.0);
+    vec3 a = 1.0 - 0.983729 * t;
+    vec3 b = 0.0245786 - 0.432951 * t;
+    vec3 c = -(0.000090537 + 0.238081 * t);
+    vec3 v = (-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a);
+    return ${glslMat3(ACES_IN.clone().invert())} * v * (0.6 / uExposure);
+  }`;
 
 /**
  * A strip of a vertical cylinder, seen from inside: radius r, from angle `from` to `to`
@@ -70,6 +101,8 @@ export class WallDisplay {
       uOsdBox: { value: new THREE.Vector4() },
       uSlide: { value: new THREE.Vector2() },
       uSliding: { value: 0 },
+      uExposure: { value: 1 },
+      uUntone: { value: 0 },
     };
     this.osd = Object.assign(document.createElement('canvas'), { width: OSD.w, height: OSD.h });
     this.uniforms.uOsd.value = new THREE.CanvasTexture(this.osd);
@@ -84,10 +117,11 @@ export class WallDisplay {
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
         fragmentShader: /* glsl */ `
           uniform sampler2D uA, uB, uOsd;
-          uniform float uAspA, uAspB, uMix, uAspect, uLevel, uOsdA, uSliding;
+          uniform float uAspA, uAspB, uMix, uAspect, uLevel, uOsdA, uSliding, uExposure, uUntone;
           uniform vec4 uOsdBox;
           uniform vec2 uSlide;
           varying vec2 vUv;
+          ${UNTONE}
           // Fit a picture inside the screen, centred, keeping its shape; black around it.
           vec3 fitted(sampler2D tex, float aspect, vec2 at){
             vec2 uv = at - 0.5;
@@ -112,10 +146,18 @@ export class WallDisplay {
               vec4 t = texture2D(uOsd, o);
               col = mix(col, t.rgb, t.a * uOsdA);
             }
-            gl_FragColor = vec4(col * uLevel, 1.0);
+            col *= uLevel;
+            gl_FragColor = vec4(uUntone > 0.5 ? untone(col) : col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
           }`,
       }),
     );
+    // Undo the room's tone mapping when it's ACES (the room's), and not for a floor's mirror.
+    this.screen.onBeforeRender = (renderer) => {
+      this.uniforms.uExposure.value = renderer.toneMappingExposure;
+      this.uniforms.uUntone.value = renderer.toneMapping === THREE.ACESFilmicToneMapping && !renderer.getRenderTarget()?.isMirror ? 1 : 0;
+    };
     g.add(this.screen);
     this.hitTargets = [this.screen];
 
@@ -173,6 +215,7 @@ export class WallDisplay {
     const layer = { r, canvas, ctx: canvas.getContext('2d'), aspect: this.width / this.height, ready: true, t0: this.clock, animated: isAnimated(r) };
     layer.texture = new THREE.CanvasTexture(canvas);
     layer.texture.colorSpace = THREE.SRGBColorSpace;
+    layer.texture.anisotropy = 8;   // fine lines (the canvas's grid) stay sharp on a wall seen at an angle
     this.#draw(layer);
     if (!layer.animated) setTimeout(() => { if (layer.canvas) this.#draw(layer); }, 500);   // the idle logo may still be loading
     return layer;
@@ -328,7 +371,7 @@ export class WallDisplay {
         }
       }
     }
-    // A whiteboard on show (or fading in) is dimmed so its white doesn't bloom over the ink.
+    // A whiteboard on show (or fading in) is dimmed so its white doesn't glare over the ink.
     const board = (this.next ?? this.current)?.r?.kind === 'whiteboard';
     u.uLevel.value += ((board ? BOARD_LEVEL : LEVEL) - u.uLevel.value) * Math.min(1, dt * 6);
     // The volume bar fades in, holds, and fades out.

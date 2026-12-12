@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { glossFloor, roomReflections } from '../../core/bakedRoom.js';
+import { glossFloor, roomReflections, squareDisc } from '../../core/bakedRoom.js';
 import { url } from '../../util/base.js';
 
 /**
@@ -82,6 +82,8 @@ function loadBase(engine) {
   base ??= new GLTFLoader().loadAsync(MODEL_URL).then((gltf) => {
     const model = gltf.scene;
     model.updateMatrixWorld(true);
+    // The stretch fabric square, not round, before the reflections are captured (they show it).
+    squareDisc(model);
     // The labels sit out the reflections: captured from each surface's baked map they'd show as
     // pale panels, and plain black lettering has nothing to reflect.
     const labels = model.getObjectByName(LABELS);

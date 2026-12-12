@@ -88,6 +88,9 @@ export function initGuide(app) {
   const mediaCard = () => [...app.state.items].reverse().find((i) => !isLocal(i) && app.media(i.mediaId)) ?? null;
   const cardEl = (it) => (it ? document.querySelector(`.pc-card[data-card="${CSS.escape(it.id)}"]`) : null);
   const tile = () => $('.pc-lib .pl-m:has(img)') ?? $('.pc-lib .pl-m');
+  /** The newest whiteboard on the canvas, and the rail's button that opens one. */
+  const boardCard = () => [...app.state.items].reverse().find((i) => i.kind === 'board') ?? null;
+  const boardBtn = () => $('.pc-rail.left [data-rail="board"]');
   /** The screens on the edges that show, top first. */
   const slots = () => EDGE_ORDER.flatMap((e) => [...document.querySelectorAll(`.pc-edge.${e}:not([hidden]) .pc-slot.on:not(.sharing)`)]);
   const overlayOpen = () => !!document.querySelector(OVERLAY);
@@ -122,10 +125,16 @@ export function initGuide(app) {
       if (m) app.act.addCard(m.id);
       it = mediaCard();
     }
-    const r = rectOf(cardEl(it)), c = canvasBox();
-    if (it && (!r || r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)) app.canvas.centerOn(it.x + it.w / 2, it.y + it.h / 2);
+    intoView(it);
     return it;
   }
+  /** A card brought into view, if it isn't. */
+  function intoView(it) {
+    const r = rectOf(cardEl(it)), c = canvasBox();
+    if (it && (!r || r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)) app.canvas.centerOn(it.x + it.w / 2, it.y + it.h / 2);
+  }
+  /** The labels on the screens to throw at: up for the top edge, left and right for the sides. */
+  const throwTags = () => slots().map((s) => [s, T.throw[s.dataset.edge], { top: 'bottom', left: 'right', right: 'left' }[s.dataset.edge]]);
   /** What the ghost under the hand looks like: a file's picture, a card's, or the canvas itself. */
   const lookOf = (m) => (m?.type === 'image' ? { src: m.url } : { kind: m ? 'file' : 'canvas' });
   const tileLook = () => ({ src: tile()?.querySelector('img')?.src ?? null });
@@ -172,10 +181,10 @@ export function initGuide(app) {
       { d: 800, hidden: true, glow },
     ], { arrow: [a, b] });
   }
-  /** Writing: a loop across the spot, the line drawn as the hand goes. */
-  function scribble(p) {
-    const path = [];
-    for (let i = 0; i <= 40; i++) { const t = i / 40; path.push({ x: p.x - 90 + 180 * t + Math.sin(t * Math.PI * 6) * 10, y: p.y + Math.sin(t * Math.PI * 4) * 22 }); }
+  /** Writing: a loop across the spot, the line drawn as the hand goes; `span` px wide. */
+  function scribble(p, span = 180) {
+    const path = [], h = span / 2, k = span / 180;
+    for (let i = 0; i <= 40; i++) { const t = i / 40; path.push({ x: p.x - h + span * t + Math.sin(t * Math.PI * 6) * 10 * k, y: p.y + Math.sin(t * Math.PI * 4) * 22 * k }); }
     return [
       { d: 420, from: approach(path[0]), to: path[0], alpha: [0, 1], ease: easeOut },
       { d: 1500, path, press: true, ink: true, ease: linear, key: true },
@@ -198,7 +207,7 @@ export function initGuide(app) {
     },
     {
       id: 'throw', ch: 0, needs: 'select', prep: ensureCard, target: () => cardEl(mediaCard()),
-      tags: () => slots().map((s) => [s, T.throw[s.dataset.edge], { top: 'bottom', left: 'right', right: 'left' }[s.dataset.edge]]),
+      tags: throwTags,
       anim: (n) => {
         const it = mediaCard(), c = rectOf(cardEl(it)), list = slots();
         const s = list[n % Math.max(1, list.length)], r = rectOf(s);
@@ -212,6 +221,31 @@ export function initGuide(app) {
       target: (ph) => (ph === 'draw' ? canvasEl() : $('[data-mode="pen"]')),
       anim: (n, ph) => (ph === 'draw' ? scribble(emptySpot()) : tapAt($('[data-mode="pen"]'))),
       done: { event: 'ink' },
+    },
+    {
+      // Add, write, send. No whiteboard yet: open one from the rail (it opens with the pen on).
+      // Nothing written on it: the pen if it's off, then write on the board. Then pick Select (the
+      // shared 'select' phase) and throw it at a screen as the card was, or send it from its screen
+      // button. Sending it at any point finishes the step.
+      id: 'board', ch: 1,
+      phase: () => {
+        const b = boardCard();
+        if (!b) return 'main';
+        if (!app.state.ink.cards[b.id]?.length) return app.ui.mode === 'pen' ? 'write' : 'pen';
+        return app.ui.mode !== 'select' ? 'select' : 'throw';
+      },
+      prep: () => intoView(boardCard()),
+      target: (ph) => (ph === 'main' ? boardBtn() : ph === 'pen' ? $('[data-mode="pen"]') : cardEl(boardCard())),
+      tags: (ph) => (ph === 'throw' ? throwTags() : []),
+      anim: (n, ph) => {
+        if (ph === 'main') return tapAt(boardBtn());
+        if (ph === 'pen') return tapAt($('[data-mode="pen"]'));
+        const c = rectOf(cardEl(boardCard()));
+        if (ph === 'write') return c && scribble(mid(c), Math.min(180, c.width * 0.6));
+        const list = slots(), s = list[n % Math.max(1, list.length)], r = rectOf(s);
+        return c && r && toss(mid(c), mid(r), s, { kind: 'board' });
+      },
+      done: { event: 'push', test: (ev) => !!ev.board },
     },
     {
       id: 'share', ch: 1, needs: 'select', target: () => canvasEl(),

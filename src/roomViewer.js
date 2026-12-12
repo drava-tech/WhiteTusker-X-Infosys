@@ -1,11 +1,11 @@
 import '@fontsource-variable/inter';
 import * as THREE from 'three';
-import { buildBakedRoom } from './core/bakedRoom.js';
+import { buildBakedRoom, squareDisc } from './core/bakedRoom.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 import { PERSON_HEIGHT, TABLET, buildPresenter } from './core/presenter.js';
 import { WallDisplay } from './zones/cms/WallDisplay.js';
 import { WALLS as GRID_WALLS, loadPush, openPushChannel, resolvePush } from './zones/cms/push/state.js';
-import { setPushState } from './zones/cms/push/board.js';
+import { setPushLook, setPushState } from './zones/cms/push/board.js';
 import { RoomDevices } from './zones/cms/RoomDevices.js';
 import { loadState, openChannel } from './zones/cms/shared/state.js';
 import { url } from './util/base.js';
@@ -98,6 +98,7 @@ const room = buildBakedRoom(scene, {
   engine: { renderer, quality: 'low' }, url: URL, name: 'grid-room',
   box: [new THREE.Vector3(ROOM.minX - 0.15, 0, ROOM.minZ - 0.15), new THREE.Vector3(ROOM.maxX + 0.15, 4.387, ROOM.maxZ + 0.15)],
   probe: { x: 0, z: 0.8 }, entry: ENTRY,
+  prepare: squareDisc,   // the stretch fabric square, not round (before the reflections are captured)
 });
 
 const presenter = buildPresenter();
@@ -228,6 +229,7 @@ openChannel((msg) => {
 // every change; hello and a heartbeat so the Grid shows the room's screens online.
 let grid = loadPush();
 setPushState(grid);
+setPushLook({ line: 2 });   // the canvas's grid lines, thick enough to read across the room
 let showSizes = false;   // empty screens show the Grid's idle screen, as in the zone
 function showGrid(slide = true) {
   for (const [id, w] of Object.entries(walls)) {

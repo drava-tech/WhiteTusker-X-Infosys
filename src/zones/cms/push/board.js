@@ -1,5 +1,5 @@
 // What the Grid's screens show that isn't one plain picture, drawn on a 2D canvas: a split
-// screen (each part its own media), a picture with pen notes, and the shared canvas itself (the
+// screen (each part its own media or whiteboard), a whiteboard, a picture with pen notes, and the shared canvas itself (the
 // console's canvas as it is now: its cards, notes and whiteboards, what plays on them, the ink).
 // drawItem() also draws the console's Save as PDF and card snapshots. Registered with
 // ../shared/render.js, so the walls in the 3D room (WallDisplay) and the display page draw it
@@ -7,7 +7,7 @@
 
 import { corsUrl, drawContent, setPushRenderer } from '../shared/render.js';
 import { mediaContent } from '../shared/state.js';
-import { layoutOf } from './state.js';
+import { boardOf, layoutOf } from './state.js';
 
 let state = null;
 // The state's version (one more on every setPushState), and whether the last picture drawn still
@@ -16,6 +16,11 @@ let state = null;
 let version = 0;
 let live = false;
 export const setPushState = (s) => { state = s; version++; };
+// How the pictures are drawn where they're shown. line: how many times thicker the canvas's grid
+// lines are than the console's. A wall across a room shrinks its picture as it's seen, and 1 px lines
+// fade out; the 3D rooms draw them at 2 so they read as on the kiosk. A display page shows 1:1.
+const look = { line: 1 };
+export const setPushLook = (o) => { Object.assign(look, o); version++; };
 const pushStatus = () => ({ version, live });
 
 const GAP = 6;           // between a split screen's parts, at 1080 px tall
@@ -132,6 +137,24 @@ export function drawItem(ctx, st, it, x, y, w, h, k, t = 0) {
   ctx.restore();
 }
 
+/**
+ * A whiteboard pushed to a screen (or a part of one), in the box x, y, w, h: the box in the board's
+ * colour, and the board fitted inside it (it may not be 16:9: it stretches), so its writing keeps
+ * its shape.
+ */
+function drawBoardIn(ctx, card, x, y, w, h, t) {
+  const k = Math.min(w / card.w, h / card.h);
+  const cw = card.w * k, ch = card.h * k;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = card.color;
+  ctx.fillRect(x, y, w, h);
+  drawItem(ctx, state, card, x + (w - cw) / 2, y + (h - ch) / 2, cw, ch, k, t);
+  ctx.restore();
+}
+
 /* ---------------------------------------------------------------- the kinds */
 
 /** "65fr 35fr" → the start of each track, as fractions, and 1 at the end. */
@@ -153,8 +176,10 @@ function drawSplit(ctx, w, h, screen, t) {
     const [r1, c1, r2, c2] = z.area.split('/').map((n) => parseInt(n, 10) - 1);
     const x = cols[c1] * w + (c1 ? g / 2 : 0), y = rows[r1] * h + (r1 ? g / 2 : 0);
     const x2 = cols[c2] * w - (c2 < cols.length - 1 ? g / 2 : 0), y2 = rows[r2] * h - (r2 < rows.length - 1 ? g / 2 : 0);
+    const board = boardOf(state, screen, z.id);
     const m = state.media.find((x) => x.id === screen.zoneMedia?.[z.id]);
-    if (m) drawMedia(ctx, m, x, y, x2 - x, y2 - y, t);
+    if (board) drawBoardIn(ctx, board, x, y, x2 - x, y2 - y, t);
+    else if (m) drawMedia(ctx, m, x, y, x2 - x, y2 - y, t);
     else {
       ctx.fillStyle = '#0b0b0b';
       ctx.fillRect(x, y, x2 - x, y2 - y);
@@ -179,11 +204,11 @@ function drawInked(ctx, w, h, card, t) {
  * The canvas's grid as the console draws it (canvas.js applyView, .pc-grid in push.css): squares of
  * 24 canvas units, five times bigger each time the console's zoom s takes them under 12 px, the
  * fine lines fading as they close up, every fifth line stronger. Its 1 px lines are drawn k / s
- * thick: as much bigger as this screen shows the canvas than the console does.
+ * thick: as much bigger as this screen shows the canvas than the console does (times look.line).
  */
 function drawGrid(ctx, w, h, ox, oy, k, s) {
   const unit = 24 * 5 ** Math.max(0, Math.ceil(Math.log(12 / (24 * s)) / Math.log(5)));
-  const lw = Math.max(1, k / s);
+  const lw = Math.max(1, k / s) * look.line;
   const lines = (step, color, alpha) => {
     const px = step * k;
     if (px < 4 || alpha <= 0) return;
@@ -231,6 +256,7 @@ function drawPush(ctx, w, h, r, t) {
   if (r.kind === 'push-board') drawShared(ctx, w, h, t);
   if (r.kind === 'push-split') { const s = state.screens.find((x) => x.id === id); if (s) drawSplit(ctx, w, h, s, t); }
   if (r.kind === 'push-ink') { const c = state.items.find((x) => x.id === extra); if (c) drawInked(ctx, w, h, c, t); }
+  if (r.kind === 'push-card') { const c = state.items.find((x) => x.id === extra && x.kind === 'board'); if (c) drawBoardIn(ctx, c, 0, 0, w, h, t); }
 }
 
 setPushRenderer(drawPush, pushStatus);

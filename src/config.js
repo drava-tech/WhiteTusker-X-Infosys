@@ -22,6 +22,14 @@ export const BRAND = {
 const env = import.meta.env;
 export const MEDIA_BASE = (env.VITE_MEDIA_BASE || `${env.BASE_URL}media`).replace(/\/$/, '');
 
+// The Grid's and the Nex's introduction films are in the R2 bucket "drava-videos". drava.technology/
+// grid-video and /nex-video redirect there, but after a redirect to another site the browser asks
+// with "Origin: null", which the bucket doesn't allow, so every player that needs CORS (the walls,
+// split screens, the kiosk's cards) was refused. Asked directly, from this site or localhost, the
+// bucket allows it. Empty in development: vite.config.js serves /grid-video and /nex-video itself.
+// VITE_FILM_BASE in .env overrides it.
+export const FILM_BASE = (env.VITE_FILM_BASE ?? (env.DEV ? '' : 'https://pub-d9bea2fcea954977b642756284bb0fe1.r2.dev')).replace(/\/$/, '');
+
 // Zone 02, the Nex Zone: one kiosk and three screens on the front wall, and a switch between the two things it runs.
 // Nex: the built-in Nex (app/ in zones/cms, styled and laid out like cms-platform master; first
 // built as the Nex), which also drives the three screens and the room's lights, AC, door and sound.
@@ -79,7 +87,7 @@ export const CMS_COLOR = {
 // on the loop, so there is no door or button on to another zone.
 // status: 'live' (built), 'next' (being built: some of it works), 'empty' (the room exists but is empty for now)
 export const ZONES = [
-  { id: 'cms', n: '02', verb: 'Command', name: 'The Nex Zone', short: 'Nex', status: 'live',
+  { id: 'cms', n: '02', verb: 'Collaborate', name: 'The Grid Zone', short: 'Grid', status: 'live',
     blurb: 'One kiosk, three screens on the wall: throw content onto them from the Grid.' },
 ];
 

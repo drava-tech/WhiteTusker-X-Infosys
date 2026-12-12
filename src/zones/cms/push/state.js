@@ -54,19 +54,26 @@ export const zoneOf = (entry) => entry.split('#')[1];
 // How content slides onto a screen pushed from each edge (Push's "enter").
 export const ENTER = { top: 'up', left: 'left', right: 'right' };
 
-// Push's screen layouts: each part shows its own media.
+// Push's screen layouts: each part shows its own media. In the order Windows 11's snap layouts
+// show theirs (push/snap.js draws them that way), after Full screen.
 export const LAYOUTS = {
   single: { id: 'single', label: 'Full screen', columns: '1fr', rows: '1fr', zones: [{ id: 'main', label: 'Full', area: '1 / 1 / 2 / 2' }] },
   'split-2-eq': { id: 'split-2-eq', label: 'Two equal', columns: '1fr 1fr', rows: '1fr', zones: [
     { id: 'left', label: 'Left', area: '1 / 1 / 2 / 2' }, { id: 'right', label: 'Right', area: '1 / 2 / 2 / 3' }] },
   'split-2-wide': { id: 'split-2-wide', label: 'Wide + narrow', columns: '65fr 35fr', rows: '1fr', zones: [
     { id: 'main', label: 'Wide', area: '1 / 1 / 2 / 2' }, { id: 'side', label: 'Narrow', area: '1 / 2 / 2 / 3' }] },
+  'split-3-eq': { id: 'split-3-eq', label: 'Three columns', columns: '1fr 1fr 1fr', rows: '1fr', zones: [
+    { id: 'left', label: 'Left', area: '1 / 1 / 2 / 2' }, { id: 'middle', label: 'Middle', area: '1 / 2 / 2 / 3' },
+    { id: 'right', label: 'Right', area: '1 / 3 / 2 / 4' }] },
   'split-3-tall': { id: 'split-3-tall', label: 'One + two stacked', columns: '1fr 1fr', rows: '1fr 1fr', zones: [
     { id: 'left', label: 'Left', area: '1 / 1 / 3 / 2' }, { id: 'right-top', label: 'Top right', area: '1 / 2 / 2 / 3' },
     { id: 'right-bottom', label: 'Bottom right', area: '2 / 2 / 3 / 3' }] },
   'grid-4': { id: 'grid-4', label: 'Four grid', columns: '1fr 1fr', rows: '1fr 1fr', zones: [
     { id: 'top-left', label: '1', area: '1 / 1 / 2 / 2' }, { id: 'top-right', label: '2', area: '1 / 2 / 2 / 3' },
     { id: 'bottom-left', label: '3', area: '2 / 1 / 3 / 2' }, { id: 'bottom-right', label: '4', area: '2 / 2 / 3 / 3' }] },
+  'split-3-mid': { id: 'split-3-mid', label: 'Narrow, wide, narrow', columns: '1fr 2fr 1fr', rows: '1fr', zones: [
+    { id: 'left', label: 'Left', area: '1 / 1 / 2 / 2' }, { id: 'middle', label: 'Middle', area: '1 / 2 / 2 / 3' },
+    { id: 'right', label: 'Right', area: '1 / 3 / 2 / 4' }] },
 };
 export const layoutOf = (id) => LAYOUTS[id] ?? LAYOUTS.single;
 
@@ -84,10 +91,18 @@ export const MAILBOX = 'push@thewhitetusker.com';
 
 export const USER = { name: 'Experience Centre', email: 'guest@thewhitetusker.com', role: 'ADMIN', accountCode: 'ACC-7K2Q9F', workspace: { code: 'WS-4XH8P2', name: 'White Tusker', plan: 'active' } };
 
-// A card the Grid keeps on the canvas alone (never pushed to a screen): a sticky note, or a whiteboard.
+// A card of the Grid's own, not media: a sticky note, or a whiteboard. A note stays on the canvas;
+// everything else, a whiteboard too, goes to any screen (pushable). A screen showing a whiteboard
+// keeps its card's id: boardId (the whole screen) or zoneBoards[part] (a part of a split screen).
 export const NOTE_COLOR = '#fde68a';
 export const BOARD_COLOR = '#1f4d36';
 export const isLocal = (it) => it?.kind === 'note' || it?.kind === 'board';
+export const pushable = (it) => !!it && it.kind !== 'note';
+/** The whiteboard a screen (or one part of it) shows, while its card is still on the canvas. */
+export function boardOf(state, s, zone = null) {
+  const id = zone ? s?.zoneBoards?.[zone] : s?.boardId;
+  return id ? state.items.find((i) => i.id === id && i.kind === 'board') ?? null : null;
+}
 
 /** A card of media at x, y (canvas units), w wide, the picture 16:9. */
 const card = (id, mediaId, x, y, w = 600) => ({ id, mediaId, x, y, w, h: Math.round((w * 9) / 16), liveOn: null });
@@ -183,8 +198,8 @@ const inkedCard = (state, id, mediaId) => state.items.find((i) => i.liveOn === i
 
 /**
  * What a screen shows, as the renderers want it (../shared/render.js, WallDisplay, the display
- * page). A plain image or video is a texture; a shared canvas, a split screen or a picture with
- * pen notes is drawn (push-* kinds, board.js).
+ * page). A plain image or video is a texture; a shared canvas, a split screen, a whiteboard
+ * (push-card) or a picture with pen notes is drawn (push-* kinds, board.js).
  */
 export function resolvePush(state, id) {
   const s = state.screens.find((x) => x.id === id);
@@ -192,6 +207,8 @@ export function resolvePush(state, id) {
   if (s.blanked) return { kind: 'blank', screenId: id };
   if (state.share.includes(id)) return { kind: 'push-board', screenId: id };
   if (s.layout && s.layout !== 'single') return { kind: 'push-split', screenId: `${id}:${s.layout}` };
+  const board = boardOf(state, s);
+  if (board) return { kind: 'push-card', screenId: `${id}:${board.id}` };
   const m = s.mediaId && state.media.find((x) => x.id === s.mediaId);
   if (!m) return { kind: 'idle', screenId: id };
   const card = inkedCard(state, id, m.id);
