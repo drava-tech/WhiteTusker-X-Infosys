@@ -118,7 +118,7 @@ export function seedPush() {
     items: [],                       // canvas cards: { id, mediaId, x, y, w, h, liveOn }, or a note / whiteboard ({ kind, ... })
     ink: { canvas: [], cards: {} },  // pen notes: on the canvas (canvas units), on a card (0..1 of its picture)
     share: [],                       // screens showing the canvas itself
-    shareView: { cx: 0, cy: 0, w: 1920, h: 1080 },   // the part of the canvas they show
+    shareView: { cx: 0, cy: 0, w: 1920, h: 1080, s: 1 },   // the part of the canvas they show; s: the console's zoom
     pairing: null,                   // { code, screenId, expiresAt }
     imports: [],                     // email loads: { at, subject, added }
     view: null,
@@ -139,9 +139,9 @@ export function loadPush() {
       const media = (saved.media ?? []).filter((m) => !m.url.startsWith('blob:') && !RETIRED_MEDIA.includes(m.id))
         .map((m) => { const s = MEDIA.find((x) => x.id === m.id); return s ? { ...m, url: s.url } : m; });
       for (const m of seed.media) if (!media.some((x) => x.id === m.id) && !(saved.deletedMedia ?? []).includes(m.id)) media.push(m);
-      // Every visit starts with the screens and the canvas empty, as the walkthrough starts again
-      // (push/guide.js): what was thrown on them or drawn last time isn't brought back. The library,
-      // the canvases saved under Open and the screen setup (edges, groups, links) are kept.
+      // For the pages that follow the Grid (the room, display pages): what it saved, with the screens
+      // and the canvas empty, as every visit starts (the Grid page itself starts from the seed and
+      // sends it: main.js). The library, the saved canvases and the screen setup come as saved.
       const screens = [
         ...seed.screens.map((s) => ({ ...s, ...(saved.screens?.find((x) => x.id === s.id) ?? {}), zone: s.zone })),   // the zone is the seed's
         // Screens added here (no zone) stay; a zone's screens all come from the seed, so one it no longer has goes.

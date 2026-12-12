@@ -10,7 +10,13 @@ import { mediaContent } from '../shared/state.js';
 import { layoutOf } from './state.js';
 
 let state = null;
-export const setPushState = (s) => { state = s; };
+// The state's version (one more on every setPushState), and whether the last picture drawn still
+// moves (a video in it, or a picture or font not loaded yet): what's drawn is drawn again only when
+// either says so (pushStatus, ../shared/render.js frameNeed), not every frame.
+let version = 0;
+let live = false;
+export const setPushState = (s) => { state = s; version++; };
+const pushStatus = () => ({ version, live });
 
 const GAP = 6;           // between a split screen's parts, at 1080 px tall
 
@@ -50,6 +56,7 @@ export function drawMedia(ctx, m, x, y, w, h, t = 0) {
   let at = { x, y, w, h };
   if (m.type === 'image' || m.type === 'video') {
     const p = element(m);
+    if (m.type === 'video' || !p) live = true;   // it plays, or it isn't in yet: draw it again
     if (p) {
       const k = Math.min(w / p.w, h / p.h);
       at = { x: x + (w - p.w * k) / 2, y: y + (h - p.h * k) / 2, w: p.w * k, h: p.h * k };
@@ -168,24 +175,40 @@ function drawInked(ctx, w, h, card, t) {
   drawStrokes(ctx, state.ink.cards[card.id], (x, y) => [x * w, y * h], w);
 }
 
+/**
+ * The canvas's grid as the console draws it (canvas.js applyView, .pc-grid in push.css): squares of
+ * 24 canvas units, five times bigger each time the console's zoom s takes them under 12 px, the
+ * fine lines fading as they close up, every fifth line stronger. Its 1 px lines are drawn k / s
+ * thick: as much bigger as this screen shows the canvas than the console does.
+ */
+function drawGrid(ctx, w, h, ox, oy, k, s) {
+  const unit = 24 * 5 ** Math.max(0, Math.ceil(Math.log(12 / (24 * s)) / Math.log(5)));
+  const lw = Math.max(1, k / s);
+  const lines = (step, color, alpha) => {
+    const px = step * k;
+    if (px < 4 || alpha <= 0) return;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let x = ((ox % px) + px) % px; x < w; x += px) { ctx.moveTo(x + lw / 2, 0); ctx.lineTo(x + lw / 2, h); }
+    for (let y = ((oy % px) + px) % px; y < h; y += px) { ctx.moveTo(0, y + lw / 2); ctx.lineTo(w, y + lw / 2); }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  lines(unit, '#2a2c2f', Math.min(1, Math.max(0, (unit * s - 12) / 12)));   // --border
+  lines(unit * 5, 'rgba(241,244,245,0.06)', 1);                              // --fg at 6%
+}
+
 /** The shared canvas: the part of the console's canvas it shows (shareView), fitted to the screen. */
 function drawShared(ctx, w, h, t) {
   const v = state.shareView;
   const k = Math.min(w / v.w, h / v.h);
   const ox = w / 2 - v.cx * k, oy = h / 2 - v.cy * k;
   const to = (x, y) => [ox + x * k, oy + y * k];
-  ctx.fillStyle = '#131416';
+  ctx.fillStyle = '#131416';                  // the canvas's --bg (push.css)
   ctx.fillRect(0, 0, w, h);
-  // The canvas's grid, faint.
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-  ctx.lineWidth = 1;
-  const step = 120 * k;
-  if (step > 6) {
-    ctx.beginPath();
-    for (let x = ((ox % step) + step) % step; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-    for (let y = ((oy % step) + step) % step; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-    ctx.stroke();
-  }
+  drawGrid(ctx, w, h, ox, oy, k, v.s || 1);
   for (const it of state.items) {
     const [x, y] = to(it.x, it.y), cw = it.w * k, ch = it.h * k;
     drawItem(ctx, state, it, x, y, cw, ch, k, t);
@@ -199,6 +222,8 @@ function drawShared(ctx, w, h, t) {
 }
 
 function drawPush(ctx, w, h, r, t) {
+  // Text (notes, split-screen labels) waits for its font: drawn again once it's in.
+  live = typeof document !== 'undefined' && document.fonts?.status === 'loading';
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
   if (!state) return;
@@ -208,4 +233,4 @@ function drawPush(ctx, w, h, r, t) {
   if (r.kind === 'push-ink') { const c = state.items.find((x) => x.id === extra); if (c) drawInked(ctx, w, h, c, t); }
 }
 
-setPushRenderer(drawPush);
+setPushRenderer(drawPush, pushStatus);

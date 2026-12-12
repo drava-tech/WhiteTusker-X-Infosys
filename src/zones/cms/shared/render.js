@@ -23,8 +23,26 @@ export const corsUrl = (url) => (/^(blob|data):/.test(url) ? url : `${url}${url.
 
 // Push (the Nex replica, ../push/board.js) draws its own kinds: a shared canvas, a split
 // screen, a picture with pen notes. It registers here, so this file doesn't depend on it.
+// status(): { version, live } of its state and of the picture it drew last (see frameNeed).
 let pushRenderer = null;
-export const setPushRenderer = (fn) => { pushRenderer = fn; };
+let pushStatus = null;
+export const setPushRenderer = (fn, status = null) => { pushRenderer = fn; pushStatus = status; };
+
+/**
+ * When animated content (isAnimated) has to be drawn again: 'always' (experiences and whiteboards
+ * move on their own: every frame), or for Push's kinds { version, live }. Take it right after
+ * drawing and keep it; draw again only when the version has moved on since, or that draw was live
+ * (a video in it, or something still loading). Nothing changed: the picture stays as it is.
+ */
+export function frameNeed(r) {
+  if (r.kind.startsWith('push-') && pushStatus) return pushStatus();
+  return 'always';
+}
+/** Is a drawing taken with frameNeed (`drawn`) out of date now? */
+export function needsRedraw(r, drawn) {
+  const now = frameNeed(r);
+  return now === 'always' || !drawn || drawn === 'always' || drawn.live || drawn.version !== now.version;
+}
 
 // The whiteboard page drawn live on each screen. Every page of the site keeps its own copy:
 // set from the state (state.live) and from 'board' messages as strokes arrive.

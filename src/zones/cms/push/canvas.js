@@ -85,7 +85,15 @@ export function initCanvas(app, el) {
 
   const $ = (s) => el.querySelector(s);
   const world = $('.pc-world'), lift = $('.pc-lift'), inkSvg = $('.pc-ink');
-  const size = () => ({ w: el.clientWidth, h: el.clientHeight });
+  const minor = $('.pc-grid.minor'), major = $('.pc-grid.major');
+  // The canvas's size and its place on the page, read when they change (the ResizeObserver below, a
+  // press, the window resizing), not on every frame or pointer move: read just after a style change,
+  // either makes the browser lay the whole page out there and then.
+  let box = { w: el.clientWidth, h: el.clientHeight };
+  let pageRect = null;
+  const size = () => box;
+  const rect = () => (pageRect ??= el.getBoundingClientRect());
+  addEventListener('resize', () => { pageRect = null; });
   let view = app.state.view ?? null;
   let homed = !view;   // still on the home view: it follows the canvas's size until someone moves it
   let selected = null;
@@ -108,7 +116,7 @@ export function initCanvas(app, el) {
     const fit = (p, b0, bw, len) => { const hi = -b0 * scale, lo = len - (b0 + bw) * scale; return lo > hi ? (lo + hi) / 2 : clamp(p, lo, hi); };
     return { scale, x: fit(v.x, BOUNDS.x, BOUNDS.w, w), y: fit(v.y, BOUNDS.y, BOUNDS.h, hh) };
   }
-  const toWorld = (cx, cy) => { const r = el.getBoundingClientRect(); return { x: (cx - r.left - view.x) / view.scale, y: (cy - r.top - view.y) / view.scale }; };
+  const toWorld = (cx, cy) => { const r = rect(); return { x: (cx - r.left - view.x) / view.scale, y: (cy - r.top - view.y) / view.scale }; };
   const centre = () => { const { w, h: hh } = size(); return { x: (w / 2 - view.x) / view.scale, y: (hh / 2 - view.y) / view.scale }; };
 
   /** Draw the view: at most once a frame, however many pointer or wheel events come in. */
@@ -119,29 +127,39 @@ export function initCanvas(app, el) {
     settle = setTimeout(() => el.classList.remove('moving'), 160);
     if (!frame) frame = requestAnimationFrame(() => { frame = 0; applyView(); });
   }
+  let gridAt = { s: null, w: 0, h: 0 };   // the zoom and canvas size the grid's squares were last set for
   function applyView() {
-    if (!size().w) return;
+    const { w, h: hh } = size();
+    if (!w) return;
     view = bound(view ?? home());
     const s = view.scale;
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${s})`;
-    world.style.setProperty('--iz', String(1 / s));
     // The grid: fine squares that fade as you zoom out, every fifth line stronger.
-    const R = 24 * 5 ** Math.max(0, Math.ceil(Math.log(12 / (24 * s)) / Math.log(5))) * s;
-    const minor = $('.pc-grid.minor'), major = $('.pc-grid.major');
-    minor.style.backgroundSize = `${R}px ${R}px`;
-    minor.style.opacity = String(clamp((R - 12) / 12, 0, 1));
-    major.style.backgroundSize = `${R * 5}px ${R * 5}px`;
-    minor.style.backgroundPosition = major.style.backgroundPosition = `${view.x}px ${view.y}px`;
+    const R = 24 * 5 ** Math.max(0, Math.ceil(Math.log(12 / (24 * s)) / Math.log(5))) * s, P = R * 5;
+    if (s !== gridAt.s || w !== gridAt.w || hh !== gridAt.h) {
+      // Only when the zoom (or the canvas's size) changes: what restyles every card's controls (--iz)
+      // and what repaints the grid. Its layers are one big square larger than the canvas each way.
+      gridAt = { s, w, h: hh };
+      world.style.setProperty('--iz', String(1 / s));
+      minor.style.backgroundSize = `${R}px ${R}px`;
+      minor.style.opacity = String(clamp((R - 12) / 12, 0, 1));
+      major.style.backgroundSize = `${P}px ${P}px`;
+      minor.style.width = major.style.width = `${w + P}px`;
+      minor.style.height = major.style.height = `${hh + P}px`;
+    }
+    // Panning moves the grid's layers by less than one big square (a whole number of small ones, so
+    // both sets of lines stay where they belong): a move the browser makes without repainting.
+    const wrap = (v) => ((v % P) + P) % P - P;
+    minor.style.transform = major.style.transform = `translate3d(${wrap(view.x).toFixed(2)}px, ${wrap(view.y).toFixed(2)}px, 0)`;
     const c = centre();
-    const { w, h: hh } = size();
-    app.act.setShareView({ cx: c.x, cy: c.y, w: w / s, h: hh / s });
+    app.act.setShareView({ cx: c.x, cy: c.y, w: w / s, h: hh / s, s });   // s: the zoom, for the screens' grid (board.js)
     moveKeyView();
   }
   let viewTimer = 0;
   const keepView = () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => { app.state.view = view; app.sync(); }, 400); };
   const setView = (v) => { view = v; homed = false; scheduleView(); keepView(); };
   function zoomAt(f, cx, cy) {
-    const r = el.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+    const r = rect(), px = cx - r.left, py = cy - r.top;
     const scale = clamp(view.scale * f, minScale(), MAX_ZOOM), k = scale / view.scale;
     setView({ x: px - (px - view.x) * k, y: py - (py - view.y) * k, scale });
   }
@@ -172,7 +190,12 @@ export function initCanvas(app, el) {
     if (e.target.closest('[data-act="env"]')) { app.openEnvironment(); return; }
     if (e.target.closest('[data-zoom="0"]')) { setView(home()); homed = true; app.signal({ name: 'home' }); }
   });
-  new ResizeObserver(() => { if (homed) view = home(); applyView(); }).observe(el);
+  new ResizeObserver(() => {
+    box = { w: el.clientWidth, h: el.clientHeight };
+    pageRect = null;
+    if (homed) view = home();
+    applyView();
+  }).observe(el);
 
   /* ---- tooltips (the Grid's hover cards on the rails and corners) ---- */
 
@@ -200,6 +223,16 @@ export function initCanvas(app, el) {
   /* ---- cards ---- */
 
   const cards = new Map();   // card id → { el, mirror }
+  // A film on a card plays only while the card is in view: one panned off the canvas stops decoding.
+  const onView = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const c = cards.get(e.target.dataset.card);
+      if (!c) continue;
+      c.inView = e.isIntersecting;
+      const v = c.mirror?.video;
+      if (v) { if (c.inView) v.play().catch(() => {}); else v.pause(); }
+    }
+  }, { root: el });
 
   function cardMarkup(it) {
     const local = isLocal(it);
@@ -231,7 +264,7 @@ export function initCanvas(app, el) {
   function renderCards() {
     const { state } = app;
     const keep = new Set(state.items.map((i) => i.id));
-    for (const [id, c] of cards) if (!keep.has(id)) { c.mirror?.destroy(); c.el.remove(); cards.delete(id); }
+    for (const [id, c] of cards) if (!keep.has(id)) { onView.unobserve(c.el); c.mirror?.destroy(); c.el.remove(); cards.delete(id); }
     if (selected && !keep.has(selected)) selected = null;
     for (const it of state.items) {
       const m = isLocal(it) ? null : app.media(it.mediaId);
@@ -247,16 +280,25 @@ export function initCanvas(app, el) {
       Object.assign(c.el.style, { left: `${it.x}px`, top: `${it.y}px`, width: `${it.w}px`, height: `${it.h}px` });
       if (it.color) c.el.style.setProperty('--c', it.color);
       const name = m ? m.name : it.kind === 'note' ? 'Note' : 'Whiteboard';
-      const nm = c.el.querySelector('.pc-cname > span');
-      nm.innerHTML = `${m ? typeIcon(m.type, 'ico xs') : ''} ${esc(name)}`;
-      nm.title = name;
+      // The name and the live chip are written only when they change (every change draws every card).
+      const nameHtml = `${m ? typeIcon(m.type, 'ico xs') : ''} ${esc(name)}`;
+      if (c.name !== nameHtml) {
+        const nm = c.el.querySelector('.pc-cname > span');
+        nm.innerHTML = nameHtml;
+        nm.title = name;
+        c.name = nameHtml;
+      }
       // Live on a screen (and the screens linked with it), while it still shows this media.
       const on = it.liveOn && app.screen(it.liveOn);
       const live = m && on && !on.blanked && (on.mediaId === it.mediaId || Object.values(on.zoneMedia ?? {}).includes(it.mediaId)) ? [on.name, ...app.linkedWith(on.id).map((x) => app.screen(x)?.name).filter(Boolean)] : [];
-      const chip = c.el.querySelector('.pc-live');
-      chip.hidden = !live.length;
-      chip.innerHTML = live.length ? `<i></i>Live on ${esc(live.join(', '))}` : '';
-      chip.title = live.length ? `What you do on this card happens on ${live.map((x) => `“${x}”`).join(', ')}` : '';
+      const chipHtml = live.length ? `<i></i>Live on ${esc(live.join(', '))}` : '';
+      if (c.chip !== chipHtml) {
+        const chip = c.el.querySelector('.pc-live');
+        chip.hidden = !live.length;
+        chip.innerHTML = chipHtml;
+        chip.title = live.length ? `What you do on this card happens on ${live.map((x) => `“${x}”`).join(', ')}` : '';
+        c.chip = chipHtml;
+      }
       c.el.classList.toggle('is-live', live.length > 0);
       c.el.classList.toggle('selected', selected === it.id);
       c.el.classList.toggle('locked', locked(it));
@@ -265,7 +307,15 @@ export function initCanvas(app, el) {
       if (c.tools !== th) { c.el.querySelector('.pc-ctools').innerHTML = th; c.tools = th; }
       const note = c.el.querySelector('.pc-note');
       if (note && document.activeElement !== note) note.value = it.text ?? '';
-      if (c.mirror) c.mirror.show({ ...mediaContent(m), muted: true });
+      if (c.mirror) {
+        c.mirror.show({ ...mediaContent(m), muted: true });
+        // A new film on the card: measured again (the observer answers on the next frame), so one
+        // out of view stops at once instead of playing until the card is next moved.
+        if (c.mirror.video !== c.video) {
+          c.video = c.mirror.video;
+          if (c.video) { onView.unobserve(c.el); onView.observe(c.el); }
+        }
+      }
       drawCardInk(c, it);
       if (m) videoControls(c, it, m, live.length ? on : null);
     }
@@ -313,13 +363,22 @@ export function initCanvas(app, el) {
       });
     }
     vc.dataset.screen = screen.id;
+    // Each screen reports its video twice a second: only what changed is written.
     const play = vc.querySelector('[data-v="play"]'), mute = vc.querySelector('[data-v="mute"]');
-    play.innerHTML = icon(st.playing === false ? 'Play' : 'Pause', 'ico sm');
-    play.setAttribute('aria-label', st.playing === false ? 'Play on the screen' : 'Pause on the screen');
-    mute.innerHTML = icon(st.muted ? 'VolumeX' : 'Volume2', 'ico sm');
-    mute.setAttribute('aria-label', st.muted ? 'Unmute the screen' : 'Mute the screen');
-    vc.querySelector('[data-v="time"]').textContent = fmt(st.time);
-    vc.querySelector('[data-v="dur"]').textContent = fmt(st.duration);
+    const pk = st.playing === false ? 'Play' : 'Pause', mk = st.muted ? 'VolumeX' : 'Volume2';
+    if (play.dataset.k !== pk) {
+      play.dataset.k = pk;
+      play.innerHTML = icon(pk, 'ico sm');
+      play.setAttribute('aria-label', pk === 'Play' ? 'Play on the screen' : 'Pause on the screen');
+    }
+    if (mute.dataset.k !== mk) {
+      mute.dataset.k = mk;
+      mute.innerHTML = icon(mk, 'ico sm');
+      mute.setAttribute('aria-label', st.muted ? 'Unmute the screen' : 'Mute the screen');
+    }
+    const text = (sel, t) => { const n = vc.querySelector(sel); if (n.textContent !== t) n.textContent = t; };
+    text('[data-v="time"]', fmt(st.time));
+    text('[data-v="dur"]', fmt(st.duration));
     const seek = vc.querySelector('[data-v="seek"]');
     if (document.activeElement !== seek) seek.value = st.duration ? String(Math.round((st.time / st.duration) * 1000)) : '0';
     const vol = vc.querySelector('[data-v="volume"]');
@@ -345,14 +404,14 @@ export function initCanvas(app, el) {
   /** The screen on an edge in line with a point (client px): { edge, id, zone }, id null when the edge has none. */
   function edgeTarget(e, edge) {
     if (!edge || !app.state.slots[edge]) return null;
-    const r = el.getBoundingClientRect();
+    const r = rect();
     const list = app.state.slots[edge];
     const t = edge === 'top' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
     const entry = list[clamp(Math.floor(t * list.length), 0, list.length - 1)] ?? list.find(Boolean) ?? null;
     return { edge, id: entry ? baseId(entry) : null, zone: entry ? zoneOf(entry) ?? null : null };
   }
   /** What's in view of the canvas, in canvas units. */
-  const viewBounds = () => { const r = el.getBoundingClientRect(); return { left: -view.x / view.scale, top: -view.y / view.scale, right: (r.width - view.x) / view.scale, bottom: (r.height - view.y) / view.scale }; };
+  const viewBounds = () => { const r = rect(); return { left: -view.x / view.scale, top: -view.y / view.scale, right: (r.width - view.x) / view.scale, bottom: (r.height - view.y) / view.scale }; };
   /**
    * The screen a card at its place now would go to: the edge it sticks out of furthest, if that's
    * at least THROW.arm of its size and the edge has a screen (in line with the card's middle).
@@ -362,7 +421,7 @@ export function initCanvas(app, el) {
     const sides = [['left', (b.left - it.x) / it.w], ['right', (it.x + it.w - b.right) / it.w], ['top', (b.top - it.y) / it.h], ['bottom', (it.y + it.h - b.bottom) / it.h]];
     const [edge, frac] = sides.reduce((a, c) => (c[1] > a[1] ? c : a));
     if (frac < THROW.arm || !app.state.slots[edge]) return null;
-    const r = el.getBoundingClientRect();
+    const r = rect();
     const mid = { clientX: r.left + view.x + (it.x + it.w / 2) * view.scale, clientY: r.top + view.y + (it.y + it.h / 2) * view.scale };
     const at = edgeTarget(mid, edge);
     return at?.id ? at : null;
@@ -424,8 +483,12 @@ export function initCanvas(app, el) {
     raf = requestAnimationFrame(tick);
   }
   const place = (it, cel) => { it.x = Math.round(it.x * 10) / 10; it.y = Math.round(it.y * 10) / 10; Object.assign(cel.style, { left: `${it.x}px`, top: `${it.y}px` }); };
-  /** Light up the screen something would go to. */
+  /** Light up the screen something would go to (only when that changes: it's asked on every move). */
+  let lit = '';
   function target(t) {
+    const key = t?.id ? `${t.id}#${t.zone ?? ''}` : '';
+    if (key === lit) return;
+    lit = key;
     el.ownerDocument.querySelectorAll('.pc-slot.drop').forEach((s) => s.classList.remove('drop'));
     if (!t?.id) return;
     const sel = t.zone ? `.pc-slot.on[data-screen="${CSS.escape(t.id)}"][data-zone="${CSS.escape(t.zone)}"]` : `.pc-slot.on[data-screen="${CSS.escape(t.id)}"]`;
@@ -433,7 +496,7 @@ export function initCanvas(app, el) {
   }
   /** A card let go partly outside the canvas: ease it back in, a margin from the edge. */
   function settleInView(it, cel) {
-    const r = el.getBoundingClientRect(), c = cel.getBoundingClientRect(), pad = 16;
+    const r = rect(), c = cel.getBoundingClientRect(), pad = 16;
     const shift = (lo, hi, min, max) => (hi - lo > max - min - 2 * pad ? min + pad - lo : lo < min + pad ? min + pad - lo : hi > max - pad ? max - pad - hi : 0);
     const dx = shift(c.left, c.right, r.left, r.right), dy = shift(c.top, c.bottom, r.top, r.bottom);
     if (!dx && !dy) return;
@@ -443,7 +506,11 @@ export function initCanvas(app, el) {
     Object.assign(cel.style, { left: `${it.x}px`, top: `${it.y}px` });
     setTimeout(() => cel.classList.remove('settling'), 320);
   }
-  const hint = (text) => { const p = $('.pc-hint'); p.hidden = !text; p.textContent = text ?? ''; };
+  const hint = (text) => {
+    const p = $('.pc-hint'), t = text ?? '';
+    if (p.textContent !== t) p.textContent = t;   // set on every move of a drag: written only when it changes
+    if (p.hidden !== !text) p.hidden = !text;
+  };
 
   /* ---- the pen's shapes and the eraser ---- */
 
@@ -462,7 +529,7 @@ export function initCanvas(app, el) {
   };
   /** The eraser: any stroke (on the canvas or a card) within its reach of the pointer goes. */
   function eraseAt(e) {
-    const r = el.getBoundingClientRect(), p = [e.clientX, e.clientY], reach = app.ui.eraser / 2;
+    const r = rect(), p = [e.clientX, e.clientY], reach = app.ui.eraser / 2;
     const scr = (x, y) => [r.left + view.x + x * view.scale, r.top + view.y + y * view.scale];
     const lists = [['canvas', app.state.ink.canvas, scr]];
     for (const it of app.state.items) {
@@ -490,6 +557,7 @@ export function initCanvas(app, el) {
     if (mode === 'select' && e.target.closest('.pc-note') && selected === it?.id) return;
     // No text selection, no native drag: either would cancel the gesture (pointercancel).
     e.preventDefault();
+    pageRect = el.getBoundingClientRect();   // where the canvas is, once for the whole gesture
     getSelection()?.removeAllRanges();
     document.activeElement?.blur?.();
     el.setPointerCapture(e.pointerId);
@@ -551,7 +619,7 @@ export function initCanvas(app, el) {
     if (g.kind === 'pan') { setView({ ...view, x: g.x + dx, y: g.y + dy }); return; }
     if (g.kind === 'lift') {
       lift.style.transform = `translate(${dx}px, ${dy}px) scale(0.97)`;
-      const r = el.getBoundingClientRect();
+      const r = rect();
       const ax = Math.abs(dx) / r.width, ay = Math.abs(dy) / r.height;
       const dir = ax >= ay ? (ax >= 0.05 ? (dx < 0 ? 'left' : 'right') : null) : ay >= 0.05 && dy < 0 ? 'top' : null;
       g.target = dir ? edgeTarget(e, dir) : null;
@@ -565,18 +633,22 @@ export function initCanvas(app, el) {
       Object.assign(g.cel.style, { width: `${g.it.w}px`, height: `${g.it.h}px` });
       return;
     }
-    // Moving a card.
+    // Moving a card. What's under the pointer is looked up before anything moves: asked after the
+    // card's move, it would make the browser lay the page out there and then, on every move.
+    const local = isLocal(g.it);   // notes and whiteboards stay on the canvas
+    const over = local ? null : slotAt(e.clientX, e.clientY);
     g.moved ||= Math.hypot(dx, dy) > 4;
     g.it.x = Math.round(g.x + dx / view.scale);
     g.it.y = Math.round(g.y + dy / view.scale);
     Object.assign(g.cel.style, { left: `${g.it.x}px`, top: `${g.it.y}px` });
     g.cel.classList.add('lifted');
-    if (isLocal(g.it)) return;   // notes and whiteboards stay on the canvas
+    if (local) return;
     g.samples.push([performance.now(), e.clientX, e.clientY]);
     while (g.samples.length > 2 && g.samples[g.samples.length - 1][0] - g.samples[0][0] > THROW.recent) g.samples.shift();
     hint('Push it past an edge onto a screen, drop it on one, or throw it at one');
-    // A screen's place on an edge under the pointer, or an edge it sticks out of far enough.
-    g.target = slotAt(e.clientX, e.clientY) ?? armedTarget(g.it);
+    // A screen's place on an edge under the pointer, or an edge it sticks out of far enough (worked
+    // out from the card's place and the canvas's, without asking the page).
+    g.target = over ?? armedTarget(g.it);
     target(g.target);
   });
 
@@ -934,7 +1006,7 @@ export function initCanvas(app, el) {
   app.canvas = {
     toWorld, centre, centerOn, select, el, capture,
     /** Canvas units to a point on the page (client px). */
-    toScreen: (x, y) => { const r = el.getBoundingClientRect(); return { x: r.left + view.x + x * view.scale, y: r.top + view.y + y * view.scale }; },
+    toScreen: (x, y) => { const r = rect(); return { x: r.left + view.x + x * view.scale, y: r.top + view.y + y * view.scale }; },
     home: () => { setView(home()); homed = true; },
     focusNote: (id) => requestAnimationFrame(() => cards.get(id)?.el.querySelector('.pc-note')?.focus()),
   };

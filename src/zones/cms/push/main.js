@@ -26,7 +26,7 @@ import { EMAIL_MEDIA, MEDIA } from '../shared/seed.js';
 import { dropdown, esc, h, icon, modal } from '../app/ui.js';
 import {
   BOARD_COLOR, CODE_CHARS, EDGES, ENTER, LAYOUTS, MAX_ON_EDGE, NOTE_COLOR, PAIR_MS, SCREENS, USER, ZONES, baseId, clearPush, isLocal, layoutOf,
-  loadPush, newScreenId, openPushChannel, part, savePush, seedPush,
+  newScreenId, openPushChannel, part, savePush, seedPush,
 } from './state.js';
 import { initBar } from './chrome.js';
 import { initCanvas } from './canvas.js';
@@ -44,7 +44,11 @@ const UI = () => ({ section: 'media', mode: 'select', color: '#e11d48', size: 4,
 
 /* ---------------------------------------------------------------- state */
 
-let state = loadPush();
+// Every visit starts from the beginning, as the walkthrough does (guide.js): the seed's library,
+// screens and saved canvases, an empty canvas, nothing pushed. Saved straight away and sent to every
+// page following the Grid (the room, display pages, another Grid tab), so they start again with it.
+let state = seedPush();
+savePush(state);
 const me = `grid-${Math.random().toString(36).slice(2, 10)}`;
 const lastSeen = new Map();
 let onlineIds = new Set();
@@ -77,12 +81,29 @@ function refreshOnline() {
 }
 setInterval(refreshOnline, 2000);
 
+// Writing the whole state to the browser's storage is slow and holds up the page, so it's written
+// once things settle (SAVE_MS after the last change) and when the page goes, not on every change.
+// The screens don't wait for it: they get every change over the channel at once, and a page that
+// opens in between says hello and is sent the state.
+const SAVE_MS = 300;
+let saveTimer = 0;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, SAVE_MS);
+}
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  savePush(state);
+}
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+
 /** Save and tell the screens, without drawing again (a card being dragged, the canvas panned). */
 function sync() {
   // A saved canvas keeps itself up to date, as the Grid's do.
   const open = state.canvases.find((c) => c.id === state.openCanvas);
   if (open) Object.assign(open, { items: structuredClone(state.items), ink: structuredClone(state.ink), updatedAt: new Date().toISOString() });
-  savePush(state);
+  saveSoon();
   channel.post({ type: 'state', state, from: me });
 }
 /** Save, tell the screens, draw again. event: a word for the room ({ name, ids }). */
@@ -696,6 +717,5 @@ function render() {
 }
 
 render();
-// Tell any screen already open what to show, and ask any Grid page already open for its state.
-channel.post({ type: 'state', state });
-channel.post({ type: 'hello' });
+// Tell any screen and any other Grid page already open: everything starts again.
+channel.post({ type: 'state', state, from: me });

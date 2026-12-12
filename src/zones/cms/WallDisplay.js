@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FONT, corsUrl, drawContent, isAnimated } from './shared/render.js';
+import { FONT, corsUrl, drawContent, frameNeed, isAnimated, needsRedraw } from './shared/render.js';
 import { contentKey } from './shared/state.js';
 
 const CANVAS_H = 720;   // drawn content is this tall and as wide as the screen's shape
@@ -180,6 +180,7 @@ export class WallDisplay {
 
   #draw(layer) {
     drawContent(layer.ctx, this.canvasW, CANVAS_H, layer.r, Math.max(0, this.clock - layer.t0));
+    layer.drawn = frameNeed(layer.r);   // what this picture shows: drawn again only once it's out of date
     layer.texture.needsUpdate = true;
   }
 
@@ -334,11 +335,13 @@ export class WallDisplay {
     this.osdTime = Math.max(0, this.osdTime - dt);
     u.uOsdA.value += ((this.osdTime > 0 ? 1 : 0) - u.uOsdA.value) * Math.min(1, dt * 8);
     if (u.uOsdA.value < 0.01 && this.osdTime === 0) u.uOsdA.value = 0;
-    // Redraw animated experiences about 30 times a second.
+    // Redraw animated experiences about 30 times a second; the Grid's pictures (a shared canvas, a
+    // split screen, pen notes) only when they changed or something in them plays (frameNeed): each
+    // redraw is a whole new texture to upload.
     this.tick = (this.tick ?? 0) + dt;
     if (this.tick >= 1 / 30) {
       this.tick = 0;
-      for (const layer of [this.current, this.next]) if (layer?.animated) this.#draw(layer);
+      for (const layer of [this.current, this.next]) if (layer?.animated && needsRedraw(layer.r, layer.drawn)) this.#draw(layer);
     }
   }
 }

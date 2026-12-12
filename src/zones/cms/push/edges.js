@@ -91,7 +91,8 @@ export function initEdges(app, stage) {
       const box = stage.querySelector(`[data-shot="${CSS.escape(entry)}"]`);
       if (!box) continue;
       let m = mirrors.get(entry);
-      if (!m) { m = new Mirror(document.createElement('div')); mirrors.set(entry, m); }
+      // A still (a film's frame, not playing): the screen itself, and the card it came from, play it.
+      if (!m) { m = new Mirror(document.createElement('div'), { still: true }); mirrors.set(entry, m); }
       box.append(m.el);
       const s = app.screen(baseId(entry)), zone = zoneOf(entry);
       const med = app.media(zone ? s.zoneMedia?.[zone] : s.mediaId);

@@ -9,7 +9,8 @@
 //
 // Five steps in two chapters: put something on the wall (drag, throw); draw, share and set the
 // room (pen, share the canvas, lights). It starts by itself once a visit; finished or skipped, it
-// stays away until the page is loaded again (in memory only, so any reload starts it again). The
+// stays away until the page is loaded again (in memory only, so any reload starts it again, with
+// the whole Grid back at the start: main.js). Ending it leaves the screens as they are. The
 // panel always has Skip tour (and Skip step); Esc skips it too. Help (?) in the top bar replays the
 // whole tour or one chapter. Left out: what needs the internet (Browser, YouTube, Mail, the
 // drives) and the meeting features (Invite, Cast, Scan to send files).
@@ -39,6 +40,10 @@ const OVERLAY = '.modal-wrap, .menu.dd, .pe-sheet.on';
 const say = (s) => (FINE.matches ? String(s ?? '').replace(/\b([Tt])ap\b/g, (_, t) => (t === 'T' ? 'Click' : 'click')) : String(s ?? ''));
 const $ = (sel) => document.querySelector(sel);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const px = (v) => `${Math.round(v)}px`;
+/** Inline styles (CSS names, custom properties too), each written only when it changes; '' removes one. */
+const setStyle = (el, s) => { for (const k in s) if (el.style.getPropertyValue(k) !== s[k]) el.style.setProperty(k, s[k]); };
+const setShown = (el, on) => { if (el.hidden === on) el.hidden = !on; };
 /** An element's box on the page, or null when it isn't showing. */
 const rectOf = (el) => {
   if (!(el instanceof Element) || !el.isConnected) return null;
@@ -228,7 +233,6 @@ export function initGuide(app) {
   let run = { from: 0, to: STEPS.length - 1, i: 0 };
   let cur = null, phase = null, armed = false, okTimer = 0, finishTimer = 0, paused = false, started = false;
   let blocked = false;             // a dialog, menu or sheet from the last step is still open: the hand waits
-  let shared = false;              // the tour's share step put the canvas on a screen: it comes off when the tour ends
 
   const embedded = (() => { try { return window.parent !== window; } catch { return true; } })();
   /** Tell the room which step this is (the wall tags), or null when the tour isn't showing. */
@@ -273,52 +277,60 @@ export function initGuide(app) {
     placePanel();
   }
 
-  /**
+  /*
    * In the canvas's bottom left corner: above Save as PDF (with room for its label, shown on hover),
    * right of the left-hand rail. On a narrow canvas (a phone upright) it spans the canvas instead,
    * above Save as PDF and Home. The page's own corner is the library's, with its own buttons.
+   * In three parts, so layout() can measure everything before it writes anything.
    */
-  function placePanel() {
-    if (embedded || panel.hidden) return;
-    const c = canvasBox(), bl = rectOf($('.pc-bl')), rail = rectOf($('.pc-rail.left > div'));
-    const narrow = c.width < NARROW;
-    const width = narrow ? `${Math.round(c.width - 16)}px` : '';
-    if (panel.style.width !== width) panel.style.width = width;
+  /** The boxes the panel is placed by, or null when it isn't showing. */
+  const panelBoxes = () => (embedded || panel.hidden ? null : { c: canvasBox(), bl: rectOf($('.pc-bl')), rail: rectOf($('.pc-rail.left > div')), tl: rectOf($('.pc-tl')) });
+  /** Its width, the one style its size depends on: set before it's measured. */
+  const sizePanel = (b) => { if (b) setStyle(panel, { width: b.c.width < NARROW ? px(b.c.width - 16) : '' }); };
+  /** Where it goes, from those boxes and its own size. */
+  function panelSpot(b) {
+    if (!b) return null;
+    const { c, bl, rail, tl } = b;
     const pw = panel.offsetWidth, ph = panel.offsetHeight;
-    const x = narrow ? c.left + 8 : Math.max(c.left + 8, rail ? rail.right + 10 : c.left + 8);
+    const x = c.width < NARROW ? c.left + 8 : Math.max(c.left + 8, rail ? rail.right + 10 : c.left + 8);
     // Never over the pen's toolbar, even on a short canvas (a phone on its side).
-    const tl = rectOf($('.pc-tl'));
     const y = Math.max(tl ? tl.bottom + 8 : 8, (bl ? bl.top - (FINE.matches ? 32 : 8) : c.bottom - 8) - ph);
-    panel.style.left = `${Math.round(clamp(x, 8, innerWidth - pw - 8))}px`;
-    panel.style.top = `${Math.round(clamp(y, 8, innerHeight - ph - 8))}px`;
+    return { left: px(clamp(x, 8, innerWidth - pw - 8)), top: px(clamp(y, 8, innerHeight - ph - 8)) };
+  }
+  function placePanel() {
+    const b = panelBoxes();
+    sizePanel(b);
+    const at = panelSpot(b);
+    if (at) setStyle(panel, at);
   }
 
   /* ---------------------------------------------------------------- labels */
 
   let tagKey = '';
-  function drawTags(list) {
+  /** The labels' words, rewritten only when they change. */
+  function setTags(list) {
     const key = list.map(([, t, s]) => `${t}|${s}`).join('~');
-    if (key !== tagKey || tagsEl.children.length !== list.length) { tagsEl.innerHTML = list.map(([, t]) => `<span class="pg-tag">${esc(t)}</span>`).join(''); tagKey = key; }
-    [...tagsEl.children].forEach((tag, i) => {
-      const [el, , side] = list[i];
-      const r = rectOf(el);
-      tag.hidden = !r;
-      if (!r) return;
-      const tw = tag.offsetWidth, th = tag.offsetHeight, g = 6;
-      let x = r.left + r.width / 2 - tw / 2, y = r.bottom + g;
-      if (side === 'bottom2') y = r.bottom + g + th + 4;
-      if (side === 'top') y = r.top - g - th;
-      if (side === 'left') { x = r.left - g - tw; y = r.top + r.height / 2 - th / 2; }
-      if (side === 'right') { x = r.right + g; y = r.top + r.height / 2 - th / 2; }
-      x = clamp(x, 4, innerWidth - tw - 4); y = clamp(y, 4, innerHeight - th - 4);
-      tag.style.left = `${Math.round(x)}px`;
-      tag.style.top = `${Math.round(y)}px`;
-      tag.dataset.side = side;
-    });
+    if (key === tagKey && tagsEl.children.length === list.length) return;
+    tagsEl.innerHTML = list.map(([, t]) => `<span class="pg-tag">${esc(t)}</span>`).join('');
+    tagKey = key;
   }
+  /** Where each label goes, from its part's box (null: the part isn't showing) and its own size. */
+  const tagSpots = (list, rects) => [...tagsEl.children].map((tag, i) => {
+    const r = rects[i], side = list[i][2];
+    if (!r) return null;
+    const tw = tag.offsetWidth, th = tag.offsetHeight, g = 6;
+    let x = r.left + r.width / 2 - tw / 2, y = r.bottom + g;
+    if (side === 'bottom2') y = r.bottom + g + th + 4;
+    if (side === 'top') y = r.top - g - th;
+    if (side === 'left') { x = r.left - g - tw; y = r.top + r.height / 2 - th / 2; }
+    if (side === 'right') { x = r.right + g; y = r.top + r.height / 2 - th / 2; }
+    return { left: px(clamp(x, 4, innerWidth - tw - 4)), top: px(clamp(y, 4, innerHeight - th - 4)), side };
+  });
 
   /* ---------------------------------------------------------------- following the page */
 
+  // Each tick measures everything first and then writes, so it costs one layout rather than one
+  // per element; a value that hasn't changed isn't written at all, so a still page costs nothing.
   function layout() {
     if (paused || !view) return;
     if (view === 'finish') { placePanel(); return; }
@@ -335,17 +347,37 @@ export function initGuide(app) {
       const ph = phaseOf(cur);
       if (ph !== phase) { phase = ph; drawPanel(); startAnim(); }
     }
+    // Measure.
+    const quiet = blocked || okTimer || phase === 'select';
+    const list = quiet ? [] : cur.tags?.(phase) ?? [];
     const r = blocked ? null : box(targetOf(cur, phase));
+    const z = quiet ? null : box(cur.zone?.());
+    const tagRects = list.map(([el]) => rectOf(el));
+    const pb = panelBoxes();
+    // What the labels' and the panel's sizes depend on (seldom changes), then their sizes.
+    setTags(list);
+    [...tagsEl.children].forEach((tag, i) => setShown(tag, !!tagRects[i]));
+    sizePanel(pb);
+    const spots = tagSpots(list, tagRects);
+    const at = panelSpot(pb);
+    // Write.
     if (r) {
       const pad = r.width > innerWidth * 0.6 ? -3 : 5;   // round the canvas itself: just inside it
-      Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+      const w = Math.round(r.width + pad * 2), hh = Math.round(r.height + pad * 2);
+      // The pulse grows 12px each way whatever the outline's size (guide.css).
+      const grow = (n) => (1 + 24 / Math.max(24, n)).toFixed(3);
+      setStyle(ring, { left: px(r.left - pad), top: px(r.top - pad), width: `${w}px`, height: `${hh}px`, '--grow': `${grow(w)}, ${grow(hh)}` });
     }
-    ring.hidden = !r || !!okTimer;
-    const z = blocked || okTimer || phase === 'select' ? null : box(cur.zone?.());
-    zone.hidden = !z;
-    if (z) Object.assign(zone.style, { left: `${z.left}px`, top: `${z.top}px`, width: `${z.width}px`, height: `${z.height}px` });
-    drawTags(blocked || okTimer || phase === 'select' ? [] : cur.tags?.(phase) ?? []);
-    placePanel();
+    setShown(ring, !!r && !okTimer);
+    setShown(zone, !!z);
+    if (z) setStyle(zone, { left: px(z.left), top: px(z.top), width: px(z.width), height: px(z.height) });
+    [...tagsEl.children].forEach((tag, i) => {
+      const s = spots[i];
+      if (!s) return;
+      setStyle(tag, { left: s.left, top: s.top });
+      if (tag.dataset.side !== s.side) tag.dataset.side = s.side;
+    });
+    if (at) setStyle(panel, at);
   }
   setInterval(layout, 160);
   addEventListener('resize', layout);
@@ -500,7 +532,6 @@ export function initGuide(app) {
   /** The real thing was done: "Done", then on to the next step by itself. */
   function success() {
     if (okTimer || view !== 'step') return;
-    if (cur.id === 'share') shared = true;
     showPanel(stepPanel(true));
     stopAnim();
     const at = run.i;
@@ -528,9 +559,8 @@ export function initGuide(app) {
 
   function end() {
     clearTimers();
-    // The screens go back to what they showed: a shared canvas would keep one locked.
-    if (shared && app.state.share.length) app.act.stopShareAll();
-    shared = false;
+    // The screens stay as the visitor left them (a canvas shared in the tour stays shared): a reload
+    // starts everything again (main.js).
     blocked = false;
     view = null;
     cur = null;

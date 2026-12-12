@@ -9,10 +9,13 @@
 .pg-layer { position: fixed; inset: 0; z-index: 70; pointer-events: none; font-family: var(--font); letter-spacing: 0.04em; }
 .pg-layer[hidden] { display: none !important; }
 
-/* The outline round what to use: it pulses, and dims nothing. */
-.pg-ring { position: fixed; border: 2px solid var(--primary); border-radius: 8px; box-shadow: 0 0 14px color-mix(in oklab, var(--primary) 45%, transparent); transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; animation: pg-pulse 1.6s ease-out infinite; }
+/* The outline round what to use: it pulses, and dims nothing. The pulse is a copy of the outline
+   that grows about 12px each way (--grow, set by guide.js from the outline's size) and fades: only
+   transform and opacity move, so the compositor runs it without repainting anything. */
+.pg-ring { position: fixed; border: 2px solid var(--primary); border-radius: 8px; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; }
+.pg-ring::after { content: ''; position: absolute; inset: -2px; border: 2px solid var(--primary); border-radius: inherit; opacity: 0; animation: pg-pulse 1.6s ease-out infinite; }
 html.light .pg-ring { border-color: var(--ink); }
-@keyframes pg-pulse { 0% { outline: 0 solid color-mix(in oklab, var(--primary) 60%, transparent); } 100% { outline: 12px solid transparent; } }
+@keyframes pg-pulse { from { opacity: 0.6; transform: none; } to { opacity: 0; transform: scale(var(--grow, 1.06)); } }
 
 /* Where to drop: a dashed box in the middle of the canvas. */
 .pg-zone { position: fixed; display: grid; place-items: center; border: 2px dashed var(--primary); border-radius: 10px; background: color-mix(in oklab, var(--primary) 7%, transparent); }
@@ -36,7 +39,7 @@ html.light .pg-ring { border-color: var(--ink); }
 /* The hand: its tip (or palm) at its point; a lime touch where it presses. */
 .pg-hand { position: fixed; left: 0; top: 0; width: 0; height: 0; will-change: transform, opacity; }
 .pg-h { position: absolute; display: none; }
-.pg-h svg { display: block; width: 36px; height: 36px; fill: none; stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
+.pg-h svg { display: block; width: 36px; height: 36px; fill: none; stroke: #fff; stroke-width: 2; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
 .pg-hand[data-pose="point"] .pg-h.point { display: block; left: -12px; top: -3px; }
 .pg-hand[data-pose="grab"] .pg-h.grab { display: block; left: -18px; top: -16px; }
 .pg-touch { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in oklab, var(--primary) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 30%, transparent); opacity: 0; transition: opacity 0.12s; }
@@ -53,8 +56,9 @@ html.light .pg-ring { border-color: var(--ink); }
 .pc-slot.pg-glow { border-color: var(--primary) !important; background: color-mix(in oklab, var(--primary) 22%, var(--card)) !important; box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 35%, transparent), 0 0 24px color-mix(in oklab, var(--primary) 45%, transparent); transition: box-shadow 0.15s, background 0.15s; }
 
 /* The instructions: one panel in the canvas's bottom left corner, above Save as PDF. On its own
-   above dialogs (95), so "close the window first" stays readable over a dialog's dimmed backdrop. */
-.pg-panel { position: fixed; z-index: 95; left: 0; top: 0; width: min(300px, calc(100vw - 16px)); font-family: var(--font); letter-spacing: 0.04em; display: grid; gap: 4px; padding: 13px 14px 9px; overflow: hidden; border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border)); border-radius: 8px; background: color-mix(in oklab, var(--popover) 94%, transparent); color: var(--fg); box-shadow: var(--shadow-lg); backdrop-filter: blur(6px); pointer-events: auto; transition: border-color 0.2s; }
+   above dialogs (95), so "close the window first" stays readable over a dialog's dimmed backdrop.
+   Opaque, with no blur behind it: a blur would be redrawn whenever anything under it moves. */
+.pg-panel { position: fixed; z-index: 95; left: 0; top: 0; width: min(300px, calc(100vw - 16px)); font-family: var(--font); letter-spacing: 0.04em; display: grid; gap: 4px; padding: 13px 14px 9px; overflow: hidden; border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border)); border-radius: 8px; background: var(--popover); color: var(--fg); box-shadow: var(--shadow-lg); pointer-events: auto; transition: border-color 0.2s; }
 .pg-panel[hidden] { display: none; }
 .pg-bar { position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--muted); }
 .pg-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--k) * 100%); background: var(--primary); transition: width 0.4s ease-out; }
@@ -117,6 +121,6 @@ html.light .pg-ring { border-color: var(--ink); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pg-ring, .pg-tag, .pg-panel h3, .pg-panel p, .pg-ok, .pg-done > .ico { animation: none !important; }
+  .pg-ring::after, .pg-tag, .pg-panel h3, .pg-panel p, .pg-ok, .pg-done > .ico { animation: none !important; }
   .pg-ring, .pg-bar::after { transition: none; }
 }
