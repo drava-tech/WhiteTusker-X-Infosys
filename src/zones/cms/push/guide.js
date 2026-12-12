@@ -1,29 +1,27 @@
-// The Grid's walkthrough: a coach for visitors who've never seen the Grid. No popups: it works on
-// the real console. One step at a time, a small hand shows the move on the real controls (a tap, a
-// drag, a throw, a hold, writing, rubbing out) with a pulsing outline round what to use and labels
-// on its parts, again and again until the visitor does it. Doing it is what finishes the step (a
-// card on the canvas, a push to a screen, ink, a tap on the button…): a quick "Done" and the next
-// step starts by itself. What to do is written in one panel in the bottom left corner: on the
-// kiosk in the room, the room page's own corner (sent to it, Hud.coach); on this page alone, the
-// canvas's, above Save as PDF.
+// The Grid's feature walkthroughs: the client's feature guide, area by area (../script.js,
+// GRID_FEATURES), shown on the real console. Each area's features in turn, one panel saying what
+// each is: an `explain` feature is outlined and its parts labelled on the console, and Next moves
+// on; the others are hands-on: a small hand shows the move on the real controls (dragging a note
+// out of the rail, writing) with a thin outline round what to use, again and again until the
+// visitor does it. Doing it (a note typed on, a whiteboard written on…) shows a quick "Done" and
+// the next feature starts by itself; Next skips it, Back goes back one. Plain and light: thin
+// outlines, no shadows, nothing dimmed. On the kiosk in the room the panel is a pop-up on the room
+// page beside the option, pointing at it: this page sends its words and where the option is
+// (anchor, page px) and the room places it (CmsZone.js, Hud.coach / coachAt). On this page alone it
+// sits in the canvas's bottom left corner, above Save as PDF. Close (×, or Esc) ends it, leaving
+// the canvas as it is.
 //
-// Five steps in two chapters: put something on the wall (drag, throw); draw, share and set the
-// room (pen, share the canvas, lights). It starts by itself once a visit; finished or skipped, it
-// stays away until the page is loaded again (in memory only, so any reload starts it again, with
-// the whole Grid back at the start: main.js). Ending it leaves the screens as they are. The
-// panel always has Skip tour (and Skip step); Esc skips it too. Help (?) in the top bar replays the
-// whole tour or one chapter. Left out: what needs the internet (Browser, YouTube, Mail, the
-// drives) and the meeting features (Invite, Cast, Scan to send files).
+// Nothing starts by itself. On the kiosk in the room, the numbers beside it (CmsZone.js,
+// Hud.features) start an area: the room sends { type: 'feature', area }. Help (?) in the top bar
+// lists the areas too. Only areas with features written are offered (area 1 so far).
 //
 // Everything sits on one layer that lets the pointer through (only the panel takes clicks), so the
-// real drags and taps work under it. On the kiosk in the room (this page in an iframe) it waits for
-// the room to say the kiosk is in use, pauses when it's put away, and tells the room which step
-// it's on (the wall tags in CmsZone.js). Words: ../script.js, GRID_TOUR.
+// real drags and taps work under it. On the kiosk (this page in an iframe) it pauses while the kiosk
+// is put away, and tells the room which area is running (the active number) and which feature.
 
 import './guide.css';
-import { COACH } from '../../../config.js';
 import { esc, h, icon } from '../app/ui.js';
-import { GRID_TOUR as W } from '../script.js';
+import { GRID_FEATURES as W } from '../script.js';
 import { isLocal } from './state.js';
 
 const SITE = 'https://drava.technology';
@@ -31,6 +29,7 @@ const FINE = matchMedia('(pointer: fine)');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 const EDGE_ORDER = ['top', 'left', 'right'];
 const OK_MS = 900;               // how long "Done" shows before the next step
+const NOTE_PAUSE = 1500;         // a note on a card: writing stops this long (ms) before it asks to send it
 const FINISH_MS = 4000;          // how long "You're ready" stays before the panel goes
 const NARROW = 520;              // a canvas narrower than this (px) has the panel across it
 /** Something a step opened that covers the console: a dialog, a menu, Environment's sheet. */
@@ -51,6 +50,12 @@ const rectOf = (el) => {
   return r.width || r.height ? r : null;
 };
 const box = (x) => (x instanceof Element ? rectOf(x) : x ?? null);
+/** The box round two boxes ({ left, top, width, height }), either of which may be null. */
+const union = (a, b) => {
+  if (!a || !b) return a ?? b ?? null;
+  const l = Math.min(a.left, b.left), t = Math.min(a.top, b.top);
+  return { left: l, top: t, width: Math.max(a.left + a.width, b.left + b.width) - l, height: Math.max(a.top + a.height, b.top + b.height) - t };
+};
 const mid = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 const lerp = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -133,8 +138,6 @@ export function initGuide(app) {
     const r = rectOf(cardEl(it)), c = canvasBox();
     if (it && (!r || r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)) app.canvas.centerOn(it.x + it.w / 2, it.y + it.h / 2);
   }
-  /** The labels on the screens to throw at: up for the top edge, left and right for the sides. */
-  const throwTags = () => slots().map((s) => [s, T.throw[s.dataset.edge], { top: 'bottom', left: 'right', right: 'left' }[s.dataset.edge]]);
   /** What the ghost under the hand looks like: a file's picture, a card's, or the canvas itself. */
   const lookOf = (m) => (m?.type === 'image' ? { src: m.url } : { kind: m ? 'file' : 'canvas' });
   const tileLook = () => ({ src: tile()?.querySelector('img')?.src ?? null });
@@ -193,106 +196,138 @@ export function initGuide(app) {
     ];
   }
 
-  /* ---------------------------------------------------------------- the steps */
+  /* ---------------------------------------------------------------- the features */
 
-  // Each step: what to point at (target), the hand's move (anim), labels on its parts (tags), and
-  // what finishes it (done: an event from the console, or a click on something).
-  const S = W.steps, T = W.tags;
-  const STEPS = [
-    // 1 · Put something on the wall
-    {
-      id: 'drag', ch: 0, prep: () => app.showLibrary(), target: () => tile(), zone: dropZone,
-      anim: () => { const a = rectOf(tile()); return a && drag(mid(a), mid(dropZone()), tileLook()); },
-      done: { event: 'card' },
+  // Each feature, by its id in GRID_FEATURES: what to point at (target), the hand's move (anim, none
+  // for an `explain` feature), labels on its parts (tags: [element, words, side]), a dashed box
+  // (zone, with zoneLabel in it), and what finishes it (done: an event from the console). phase:
+  // which part of a feature it's at (its own words in GRID_FEATURES, by the phase's name); enter:
+  // what to do as a phase starts.
+  // (drag, toss, tile, dropZone and slots above are for the areas still to write: Screens.)
+  const T = W.tags;
+  const railBtn = (a) => $(`.pc-rail.left [data-rail="${a}"]`);
+  /**
+   * Where to drop a note or a whiteboard from the rail: a box on the canvas near the rail, clear of
+   * the cards, the canvas's own hint, its bars and (on this page alone) the panel; the first clear
+   * one of a few, else the first.
+   */
+  const DROP_SPOTS = [[0.3, 0.3], [0.3, 0.72], [0.5, 0.28], [0.5, 0.74], [0.7, 0.3], [0.7, 0.72]];
+  function dropSpot() {
+    const c = canvasBox();
+    const w = c.width * 0.26, hh = c.height * 0.3;
+    const busy = [...document.querySelectorAll('.pc-card'), $('.pc-empty'), $('.pc-tl'), $('.pc-tr'), $('.pc-key'), embedded ? null : panel].map(rectOf).filter(Boolean);
+    const at = ([fx, fy]) => ({ left: c.left + c.width * fx - w / 2, top: c.top + c.height * fy - hh / 2, width: w, height: hh });
+    const clear = (b) => !busy.some((r) => r.left < b.left + b.width && r.right > b.left && r.top < b.top + b.height && r.bottom > b.top);
+    return DROP_SPOTS.map(at).find(clear) ?? at(DROP_SPOTS[0]);
+  }
+  /** The hand drags a note (or a whiteboard) off the rail's button and drops it in dropSpot. */
+  const railDrag = (kind) => {
+    const a = rectOf(railBtn(kind)), b = dropSpot();
+    return a && drag(mid(a), mid(b), { kind });
+  };
+  /** A card of `kind` put on the canvas since this feature started (not one that was there). */
+  const fresh = (kind) => [...app.state.items].reverse().find((i) => i.kind === kind && !seen.has(i.id)) ?? null;
+  /** A note on a card: its strokes so far, the card's Send to (it shows while the card's selected). */
+  const inkOn = (it) => (it ? app.state.ink.cards[it.id]?.length ?? 0 : 0);
+  const sendBtn = () => cardEl(mediaCard())?.querySelector('.pc-csend') ?? null;
+  let inkStart = 0, inkAt = 0;   // the card's strokes when the feature started; when the last stroke was made
+  app.onEvent((ev) => { if (ev.name === 'ink') inkAt = performance.now(); });
+
+  const FEATURES = {
+    canvas: {
+      target: () => canvasEl(),
+      tags: () => [[$('.pc-key'), T.map, 'left'], [$('.pc-nav [data-zoom="0"]'), T.home, 'left']],
     },
-    {
-      id: 'throw', ch: 0, needs: 'select', prep: ensureCard, target: () => cardEl(mediaCard()),
-      tags: throwTags,
-      anim: (n) => {
-        const it = mediaCard(), c = rectOf(cardEl(it)), list = slots();
-        const s = list[n % Math.max(1, list.length)], r = rectOf(s);
-        return c && r && toss(mid(c), mid(r), s, lookOf(app.media(it.mediaId)));
-      },
-      done: { event: 'push' },
+    note: {
+      // Drag Note off the rail onto the canvas (a tap puts one in the middle); it lands clean, not
+      // selected, with Select on and the caret in it (main.js, addLocal): then type on it.
+      phase: () => (fresh('note') ? 'type' : 'main'),
+      target: (ph) => (ph === 'type' ? cardEl(fresh('note')) : railBtn('note')),
+      zone: (ph) => (ph === 'main' ? dropSpot() : null),
+      zoneLabel: T.drop,
+      // Typing: no hand (a tap would select the note and show its controls); the outline and the
+      // pop-up beside it say where.
+      anim: (n, ph) => (ph === 'main' ? railDrag('note') : null),
+      done: { event: 'note', test: (ev) => ev.id === fresh('note')?.id },
     },
-    // 2 · Draw, share and set the room
-    {
-      id: 'pen', ch: 1, phase: () => (app.ui.mode === 'pen' ? 'draw' : 'main'),
-      target: (ph) => (ph === 'draw' ? canvasEl() : $('[data-mode="pen"]')),
-      anim: (n, ph) => (ph === 'draw' ? scribble(emptySpot()) : tapAt($('[data-mode="pen"]'))),
-      done: { event: 'ink' },
-    },
-    {
-      // Add, write, send. No whiteboard yet: open one from the rail (it opens with the pen on).
-      // Nothing written on it: the pen if it's off, then write on the board. Then pick Select (the
-      // shared 'select' phase) and throw it at a screen as the card was, or send it from its screen
-      // button. Sending it at any point finishes the step.
-      id: 'board', ch: 1,
-      phase: () => {
-        const b = boardCard();
-        if (!b) return 'main';
-        if (!app.state.ink.cards[b.id]?.length) return app.ui.mode === 'pen' ? 'write' : 'pen';
-        return app.ui.mode !== 'select' ? 'select' : 'throw';
-      },
-      prep: () => intoView(boardCard()),
-      target: (ph) => (ph === 'main' ? boardBtn() : ph === 'pen' ? $('[data-mode="pen"]') : cardEl(boardCard())),
-      tags: (ph) => (ph === 'throw' ? throwTags() : []),
+    board: {
+      // Drag Whiteboard off the rail onto the canvas (it lands with the pen on); the pen if it's
+      // off; then write on it.
+      phase: () => (!fresh('board') ? 'main' : app.ui.mode === 'pen' ? 'write' : 'pen'),
+      prep: () => intoView(fresh('board')),
+      target: (ph) => (ph === 'main' ? railBtn('board') : ph === 'pen' ? $('[data-mode="pen"]') : cardEl(fresh('board'))),
+      zone: (ph) => (ph === 'main' ? dropSpot() : null),
+      zoneLabel: T.drop,
       anim: (n, ph) => {
-        if (ph === 'main') return tapAt(boardBtn());
+        if (ph === 'main') return railDrag('board');
         if (ph === 'pen') return tapAt($('[data-mode="pen"]'));
-        const c = rectOf(cardEl(boardCard()));
-        if (ph === 'write') return c && scribble(mid(c), Math.min(180, c.width * 0.6));
-        const list = slots(), s = list[n % Math.max(1, list.length)], r = rectOf(s);
-        return c && r && toss(mid(c), mid(r), s, { kind: 'board' });
+        const c = rectOf(cardEl(fresh('board')));
+        return c && scribble(mid(c), Math.min(180, c.width * 0.6));
       },
-      done: { event: 'push', test: (ev) => !!ev.board },
+      done: { event: 'ink', test: (ev) => ev.target === fresh('board')?.id },
     },
-    {
-      id: 'share', ch: 1, needs: 'select', target: () => canvasEl(),
-      anim: () => {
-        const s = slots()[0], r = rectOf(s);
-        return r && toss(emptySpot(), mid(r), s, { kind: 'canvas' }, { hold: true });
+    cardnote: {
+      // The pen comes on by itself: write a note on the picture. Once the writing has stopped for a
+      // moment, send the card to a screen with its Send to (the card is selected so it shows): the
+      // note goes with the picture (state.js, resolvePush). Writing again goes back a phase.
+      prep: () => { const it = ensureCard(); app.canvas.select(null); inkStart = inkOn(it); app.act.setMode('pen'); },
+      phase: () => (inkOn(mediaCard()) > inkStart && performance.now() - inkAt > NOTE_PAUSE ? 'send' : 'main'),
+      enter: (ph) => { const it = mediaCard(); if (ph === 'send' && it) app.canvas.select(it.id); },
+      target: (ph) => (ph === 'send' && rectOf(sendBtn()) ? sendBtn() : cardEl(mediaCard())),
+      tags: (ph) => (ph === 'main' ? [[cardEl(mediaCard()), T.cardnote, 'top']] : []),
+      anim: (n, ph) => {
+        if (ph === 'send') return tapAt(sendBtn());
+        const c = rectOf(cardEl(mediaCard()));
+        return c && scribble(mid(c), Math.min(140, c.width * 0.5));
       },
-      done: { event: 'share' },
+      done: { event: 'push', test: () => !!mediaCard()?.liveOn && inkOn(mediaCard()) > inkStart },
     },
-    { id: 'env', ch: 1, target: () => $('.pc-nav [data-act="env"]'), anim: () => tapAt($('.pc-nav [data-act="env"]')), done: { event: 'env-open' } },
-  ];
-  for (const s of STEPS) s.words = S[s.id];
-  const firstOf = (ch) => STEPS.findIndex((s) => s.ch === ch);
-  const lastOf = (ch) => STEPS.length - 1 - [...STEPS].reverse().findIndex((s) => s.ch === ch);
+  };
 
   /* ---------------------------------------------------------------- state */
 
   let view = null;                 // null | 'step' | 'finish'
-  let run = { from: 0, to: STEPS.length - 1, i: 0 };
-  let cur = null, phase = null, armed = false, okTimer = 0, finishTimer = 0, paused = false, started = false;
+  let area = null, steps = [];     // the area running (GRID_FEATURES.areas) and its features, as steps
+  let run = { i: 0 };
+  let seen = new Set();            // the cards on the canvas when the feature started (fresh)
+  let cur = null, phase = null, armed = false, okTimer = 0, finishTimer = 0, paused = false;
   let blocked = false;             // a dialog, menu or sheet from the last step is still open: the hand waits
 
   const embedded = (() => { try { return window.parent !== window; } catch { return true; } })();
-  /** Tell the room which step this is (the wall tags), or null when the tour isn't showing. */
+  /** Tell the room which feature this is, or null when none is showing. */
   const tell = (step) => { if (embedded) try { window.parent.postMessage({ source: 'grid-guide', step }, location.origin); } catch { /* the room has gone */ } };
 
   const phaseOf = (s) => (s.needs === 'select' && app.ui.mode !== 'select' ? 'select' : s.phase?.() ?? 'main');
   const targetOf = (s, ph) => (ph === 'select' ? $('[data-mode="select"]') : s.target?.(ph));
   const wordsOf = (s, ph) => (ph === 'select' ? W.needSelect : (ph !== 'main' && s.words[ph]) || s.words);
 
-  /* ---------------------------------------------------------------- the panel, bottom left */
+  /* ---------------------------------------------------------------- the panel */
 
-  // What the panel says, as data: { kind: 'step' | 'finish', … } or null for none. On the
-  // kiosk in the room (embedded) it's sent to the room, which shows it in the page's own bottom left
-  // corner (Hud.coach), where it's big enough to read; on this page alone it's drawn here, bottom left.
+  // What the panel says, as data: { kind: 'step' | 'finish', … } or null for none. On the kiosk in
+  // the room (embedded) it's sent to the room, which shows it as a pop-up beside the option (its
+  // anchor, sent too), big enough to read; on this page alone it's drawn here, bottom left.
   const post = (msg) => { try { window.parent.postMessage({ source: 'grid-guide', ...msg }, location.origin); } catch { /* the room has gone */ } };
 
   function stepPanel(ok = false) {
-    const w = wordsOf(cur, phase);
-    const n = run.i + 1, total = STEPS.length;
+    const w = wordsOf(cur, phase), L = W.labels;
+    const n = run.i + 1, total = steps.length;
     return {
-      kind: 'step', chapter: W.chapters[cur.ch].title, step: `${W.labels.step} ${n} ${W.labels.of} ${total}`, k: n / total,
-      title: say(w.title), body: say(blocked ? W.labels.closeFirst : w.body), closeFirst: blocked, ok,
-      labels: { done: W.labels.done, skip: W.labels.skipStep, end: W.labels.end },
+      kind: 'step', chapter: `${String(area.n).padStart(2, '0')} · ${area.title}`, step: `${n} ${L.of} ${total}`, k: n / total, n, total,
+      title: say(w.title), body: say(blocked ? L.closeFirst : w.body), closeFirst: blocked, ok, explain: !!cur.explain, canBack: run.i > 0,
+      labels: { done: L.done, back: L.back, next: n === total ? L.finish : L.next, close: L.close },
     };
   }
   const drawPanel = () => showPanel(stepPanel());
+  /** Where the option is (page px), for the room's pop-up: sent when it moves; null when there's none. */
+  let anchorKey = '';
+  function sendAnchor(r) {
+    if (!embedded) return;
+    const a = r ? { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), vw: innerWidth, vh: innerHeight } : null;
+    const key = a ? Object.values(a).join(',') : '';
+    if (key === anchorKey) return;
+    anchorKey = key;
+    post({ anchor: a });
+  }
 
   function showPanel(c) {
     if (embedded) { panel.hidden = true; post({ panel: c }); return; }
@@ -307,7 +342,7 @@ export function initGuide(app) {
         <h3>${esc(c.title)}</h3>
         <p class="${c.closeFirst ? 'pg-close' : ''}">${esc(c.body)}</p>
         <div class="pg-ok">${icon('CircleCheck', 'ico sm')}${esc(c.labels.done)}</div>
-        <div class="pg-links"><button type="button" class="pg-end" data-g="end">${esc(c.labels.end)}</button><button type="button" data-g="skip">${esc(c.labels.skip)}</button></div>`;
+        <div class="pg-links">${c.canBack ? `<button type="button" data-g="back">${esc(c.labels.back)}</button>` : ''}<button type="button" class="pg-end" data-g="skip">${esc(c.labels.next)}</button><button type="button" data-g="end">${esc(c.labels.close)}</button></div>`;
     placePanel();
   }
 
@@ -379,14 +414,20 @@ export function initGuide(app) {
         startAnim();
       }
       const ph = phaseOf(cur);
-      if (ph !== phase) { phase = ph; drawPanel(); startAnim(); }
+      if (ph !== phase) {
+        phase = ph;
+        try { cur.enter?.(ph); } catch (err) { console.error(err); }
+        drawPanel();
+        startAnim();
+      }
     }
     // Measure.
     const quiet = blocked || okTimer || phase === 'select';
     const list = quiet ? [] : cur.tags?.(phase) ?? [];
     const r = blocked ? null : box(targetOf(cur, phase));
-    const z = quiet ? null : box(cur.zone?.());
+    const z = quiet ? null : box(cur.zone?.(phase));
     const tagRects = list.map(([el]) => rectOf(el));
+    const menu = embedded ? rectOf($('.menu.dd')) : null;
     const pb = panelBoxes();
     // What the labels' and the panel's sizes depend on (seldom changes), then their sizes.
     setTags(list);
@@ -397,10 +438,7 @@ export function initGuide(app) {
     // Write.
     if (r) {
       const pad = r.width > innerWidth * 0.6 ? -3 : 5;   // round the canvas itself: just inside it
-      const w = Math.round(r.width + pad * 2), hh = Math.round(r.height + pad * 2);
-      // The pulse grows 12px each way whatever the outline's size (guide.css).
-      const grow = (n) => (1 + 24 / Math.max(24, n)).toFixed(3);
-      setStyle(ring, { left: px(r.left - pad), top: px(r.top - pad), width: `${w}px`, height: `${hh}px`, '--grow': `${grow(w)}, ${grow(hh)}` });
+      setStyle(ring, { left: px(r.left - pad), top: px(r.top - pad), width: px(r.width + pad * 2), height: px(r.height + pad * 2) });
     }
     setShown(ring, !!r && !okTimer);
     setShown(zone, !!z);
@@ -412,6 +450,9 @@ export function initGuide(app) {
       if (tag.dataset.side !== s.side) tag.dataset.side = s.side;
     });
     if (at) setStyle(panel, at);
+    // The room's pop-up goes beside the option (or the dashed box), pointing at it; and beside a
+    // menu the option opened (Send to's screens, the pen's colours), not over it.
+    sendAnchor(union(r ?? z, menu));
   }
   setInterval(layout, 160);
   addEventListener('resize', layout);
@@ -450,7 +491,7 @@ export function initGuide(app) {
     t0 = performance.now();
     beatIdx = -1;
     // Nothing to show yet (the thing isn't on the page, or something covers it): look again in a moment.
-    if (!beats) { hand.hidden = ghost.hidden = true; cancelAnimationFrame(raf); raf = 0; if (view === 'step') again = setTimeout(() => { if (showing()) nextCycle(); }, 1200); return; }
+    if (!beats) { hand.hidden = ghost.hidden = true; cancelAnimationFrame(raf); raf = 0; if (view === 'step' && !cur?.explain) again = setTimeout(() => { if (showing()) nextCycle(); }, 1200); return; }
     if (REDUCED.matches) { still(); return; }
     if (!raf) raf = requestAnimationFrame(frame);
   }
@@ -541,12 +582,15 @@ export function initGuide(app) {
   function show(i) {
     clearTimers();
     run.i = i;
-    cur = STEPS[i];
+    cur = steps[i];
     view = 'step';
+    app.guiding = true;   // main.js: no toasts of its own while a feature is shown
     armed = false;
     layer.hidden = false;
     tagsEl.innerHTML = '';
     tagKey = '';
+    seen = new Set(app.state.items.map((it) => it.id));
+    zone.firstElementChild.textContent = cur.zoneLabel ?? '';
     // What the last step opened (a dialog, a menu, the sheet) stays until the visitor closes it.
     blocked = overlayOpen();
     try { if (!blocked) cur.prep?.(); } catch (err) { console.error(err); }
@@ -560,8 +604,12 @@ export function initGuide(app) {
 
   function next() {
     if (view !== 'step') return;
-    if (run.i >= run.to) { finish(); return; }
+    if (run.i >= steps.length - 1) { finish(); return; }
     show(run.i + 1);
+  }
+  function prev() {
+    if (view !== 'step' || run.i === 0) return;
+    show(run.i - 1);
   }
   /** The real thing was done: "Done", then on to the next step by itself. */
   function success() {
@@ -575,6 +623,7 @@ export function initGuide(app) {
 
   function hideStep() {
     stopAnim();
+    sendAnchor(null);
     ring.hidden = zone.hidden = true;
     tagsEl.innerHTML = '';
     tagKey = '';
@@ -585,9 +634,11 @@ export function initGuide(app) {
     clearTimers();
     view = 'finish';
     cur = null;
+    app.guiding = false;
     hideStep();
-    showPanel({ kind: 'finish', title: W.finish.title, body: say(W.finish.body) });
+    showPanel({ kind: 'finish', title: W.finish.title.replace('{area}', area.title), body: say(W.finish.body) });
     tell(null);
+    post({ area: null });
     finishTimer = setTimeout(end, FINISH_MS);
   }
 
@@ -598,33 +649,39 @@ export function initGuide(app) {
     blocked = false;
     view = null;
     cur = null;
+    app.guiding = false;
     hideStep();
     showPanel(null);
     layer.hidden = true;
     tell(null);
+    post({ area: null });
   }
 
-  /** The whole tour from its first step (Help), or one chapter. */
-  function openTour(ch = null) {
-    started = true;
+  /** The areas that have features written (GRID_FEATURES), each a walkthrough. */
+  const AREAS = W.areas.filter((a) => a.features?.length);
+  /** Area n's features, from the first (a number beside the kiosk, or Help). */
+  function openArea(n) {
+    const a = AREAS.find((x) => x.n === Number(n));
+    if (!a) return;
     paused = false;
     document.querySelectorAll('.menu.dd').forEach((m) => m.__close?.());
-    run = ch == null ? { from: 0, to: STEPS.length - 1, i: 0 } : { from: firstOf(ch), to: lastOf(ch), i: firstOf(ch) };
-    show(run.from);
+    area = a;
+    steps = a.features.map((f) => ({ ...FEATURES[f.id], id: f.id, explain: !!f.explain, words: f }));
+    post({ area: a.n });
+    show(0);
   }
-  app.openTour = openTour;
+  app.openArea = openArea;
 
-  /** Help (?): the whole tour, a chapter, or the Grid's own site. */
+  /** Help (?): the areas, or the Grid's own site. */
   app.tourMenu = (anchor) => app.dropdown(anchor, `<div class="dd-label">${esc(W.menu.title)}</div>
-    <button data-tour="all">${icon('Play', 'ico sm')} ${esc(W.menu.all)}</button><hr>
-    ${W.chapters.map((c, i) => `<button data-tour="${i}"><span class="pg-n">${i + 1}</span><span class="pg-mt"><b>${esc(c.title)}</b><small>${esc(c.short)}</small></span></button>`).join('')}
+    ${AREAS.map((a) => `<button data-area="${a.n}"><span class="pg-n">${a.n}</span><span class="pg-mt"><b>${esc(a.title)}</b><small>${esc(a.short)}</small></span></button>`).join('')}
     <hr><button data-site>${icon('ExternalLink', 'ico sm')} ${esc(W.menu.site)}</button>`, {
     align: 'end', width: 270,
     onMount(menu, close) {
       menu.classList.add('tour-menu');
       menu.addEventListener('click', (e) => {
-        const t = e.target.closest('[data-tour]')?.dataset.tour;
-        if (t != null) { close(); openTour(t === 'all' ? null : Number(t)); return; }
+        const n = e.target.closest('[data-area]')?.dataset.area;
+        if (n != null) { close(); openArea(n); return; }
         if (e.target.closest('[data-site]')) { close(); window.open(SITE, '_blank', 'noopener,noreferrer'); }
       });
     },
@@ -632,6 +689,7 @@ export function initGuide(app) {
 
   panel.addEventListener('click', (e) => {
     const g = e.target.closest('[data-g]')?.dataset.g;
+    if (g === 'back') prev();
     if (g === 'skip') next();
     if (g === 'end') end();
   });
@@ -652,13 +710,14 @@ export function initGuide(app) {
     end();
   });
 
-  /* ---------------------------------------------------------------- starting */
+  /* ---------------------------------------------------------------- the kiosk */
 
   function pause() {
     if (paused) return;
     paused = true;
     layer.hidden = true;
     stopAnim();
+    sendAnchor(null);
     if (view) showPanel(null);
   }
   function resume() {
@@ -672,26 +731,22 @@ export function initGuide(app) {
     layout();
     tell(cur.id);
   }
-  /** Once a visit (a reload starts it again). */
-  function begin() {
-    if (started || !COACH) return;
-    openTour();
-  }
 
   if (embedded) {
-    // On the kiosk: the room says when it's in use (CmsZone.useKiosk / leaveKiosk). Ask now, in
-    // case it already is (this page loaded after the visitor stepped up).
-    // The room's panel has Skip tour and Skip step, sent back here.
+    // On the kiosk: the room says when it's in use (CmsZone.useKiosk / leaveKiosk), which area a
+    // number beside it asked for, and what the room's pop-up's Back, Next and Close were.
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.parent || e.data?.source !== 'nex-zone') return;
-      if (e.data.type === 'kiosk') { if (e.data.on) { if (!started) { paused = false; begin(); } else resume(); } else pause(); }
+      if (e.data.type === 'kiosk') { if (e.data.on) resume(); else pause(); }
+      if (e.data.type === 'feature') openArea(e.data.area);
       if (e.data.type === 'guide' && !paused) {
+        if (e.data.action === 'back') prev();
         if (e.data.action === 'skip') next();
         if (e.data.action === 'end') end();
       }
     });
     try { window.parent.postMessage({ source: 'grid-guide', ready: true }, location.origin); } catch { /* not in the room */ }
-  } else setTimeout(begin, 700);
+  }
 
   return { render: layout };
 }

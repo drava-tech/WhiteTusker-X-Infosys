@@ -20,7 +20,7 @@ import { mediaContent } from '../shared/state.js';
 import { drawItem, drawStrokes } from './board.js';
 import { MARKS } from './chrome.js';
 import { layoutThumb, onSnap, snapPicker } from './snap.js';
-import { EDGES, EDGE_LABELS, ZONES, baseId, isLocal, pushable, zoneOf } from './state.js';
+import { BOARD_COLOR, EDGES, EDGE_LABELS, NOTE_COLOR, ZONES, baseId, isLocal, pushable, zoneOf } from './state.js';
 
 /** The screens grouped by zone, as the Nex lists them; screens added here (no zone) last. */
 const byZone = (app) => [...ZONES.map((z) => ({ label: z.label, list: app.state.screens.filter((s) => s.zone === z.id) })),
@@ -865,9 +865,68 @@ export function initCanvas(app, el) {
       if (a === 'mail') app.act.loadEmail();
       if (a === 'qr') app.openRoom();
       if (['browser', 'youtube', 'onedrive', 'google'].includes(a)) app.inRoom(b.dataset.tip);
-      if (a === 'board') app.act.addLocal('board');
-      if (a === 'note') app.act.addLocal('note');
+      // A tap puts one in the middle; not the click that ends a drag off the rail (below).
+      if ((a === 'board' || a === 'note') && performance.now() - railDropped > 400) app.act.addLocal(a);
     });
+    r.addEventListener('pointerdown', railDown);
+  }
+
+  /*
+   * Note and Whiteboard come off the rail: drag one onto the canvas and it lands where it's let go
+   * (main.js, addLocal: not selected, so no controls on it; a note ready to type on, a whiteboard
+   * with the pen on). Until it has moved a few px it's a tap. Let go anywhere but the canvas and
+   * nothing is added.
+   */
+  let rd = null, railDropped = 0;
+  const DRAG_PX = 6;
+  const SIZE = { note: [360, 300], board: [960, 540] };   // as addLocal makes them (canvas units)
+  function railDown(e) {
+    const b = e.target.closest('[data-rail="note"], [data-rail="board"]');
+    if (!b || e.button !== 0 || rd) return;
+    rd = { kind: b.dataset.rail, id: e.pointerId, sx: e.clientX, sy: e.clientY, ghost: null, over: false };
+    pageRect = el.getBoundingClientRect();
+    addEventListener('pointermove', railMove);
+    addEventListener('pointerup', railUp);
+    addEventListener('pointercancel', railStop);
+  }
+  /** Over the canvas itself (a card is fine), not its rails, bars or map. */
+  const onCanvas = (x, y) => {
+    const hit = document.elementFromPoint(x, y);
+    return !!hit && el.contains(hit) && !hit.closest('.pc-rail, .pc-tl, .pc-tr, .pc-bl, .pc-nav, .pc-key, .pc-vc');
+  };
+  function railMove(e) {
+    if (!rd || e.pointerId !== rd.id) return;
+    if (!rd.ghost) {
+      if (Math.hypot(e.clientX - rd.sx, e.clientY - rd.sy) < DRAG_PX) return;
+      // The card it will be, at the canvas's zoom (kept to a size that fits the hand).
+      const [w, hh] = SIZE[rd.kind];
+      const k = Math.min(view.scale, (box.w * 0.5) / w, 1);
+      rd.ghost = h(`<div class="pc-drag-ghost ${rd.kind}" aria-hidden="true"></div>`);
+      Object.assign(rd.ghost.style, { width: `${Math.max(48, w * k)}px`, height: `${Math.max(36, hh * k)}px`, background: rd.kind === 'note' ? NOTE_COLOR : BOARD_COLOR });
+      document.body.append(rd.ghost);
+      getSelection()?.removeAllRanges();
+    }
+    rd.over = onCanvas(e.clientX, e.clientY);
+    rd.ghost.classList.toggle('off', !rd.over);
+    el.classList.toggle('rail-drop', rd.over);
+    rd.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+  }
+  function railUp(e) {
+    if (!rd || e.pointerId !== rd.id) return;
+    const { kind, ghost } = rd;
+    const over = ghost && onCanvas(e.clientX, e.clientY);
+    railStop();
+    if (!ghost) return;   // a tap: its click adds one
+    railDropped = performance.now();
+    if (over) app.act.addLocal(kind, toWorld(e.clientX, e.clientY));
+  }
+  function railStop() {
+    removeEventListener('pointermove', railMove);
+    removeEventListener('pointerup', railUp);
+    removeEventListener('pointercancel', railStop);
+    rd?.ghost?.remove();
+    el.classList.remove('rail-drop');
+    rd = null;
   }
 
   /* ---- top right and bottom left: Screens, Cast, Invite; Save as PDF ---- */

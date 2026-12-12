@@ -25,6 +25,10 @@ What the bake does, so the site does none of it at run time:
   5. Keeps the panel as it was too, for the floors (which load this model without the labels): the
      node Red_Front_Panel_Plain, on the same geometry, with the panel's light map before step 4.
      A room shows one of the two (room.js, buildRoom's `labels`).
+  6. Relights the room for the stretch fabric ceiling (FABRIC: the site shows the model's ceiling disc
+     as a rectangle lined up with the cove). The client's bake was lit by the 20 ft disc, a round pool with
+     near-black edges; each surface's baked light is scaled by how much more light the panel throws on
+     it (RELIGHT). Runs after 1, and before 5 and 4, so both panels start from the relit one.
 
 The White Tusker logo stays (the floors raise it over their screen; the Nex Zone hides it).
 Type: Inter SemiBold (Drava's heading face, Aktiv Grotesk Extended, isn't installed here), from
@@ -86,6 +90,20 @@ FRONT_FACE = {'x': (-7.41, 7.41), 'v': (0.9866, 0.1737), 'y': (0.4, 3.7), 'u': (
 ATLAS = (1024, 512)
 PAD = 12                      # pixels of clear round each label, so mipmaps don't bleed
 WEIGHT = 600
+
+# 6. The stretch fabric ceiling (the client's call, 2026-12-12): the site shows the model's 20 ft
+# ceiling disc as a rectangle with rounded corners, lined up with the cove, the same gap (1.8 m) all
+# round it, at the disc's height (src/zones/cms/room.js FABRIC: keep the two the same). The client's
+# bake was lit by the disc (DISC), so the room was a round pool of light with near-black edges. Each surface's baked light is scaled, texel by texel, by how much
+# more light the panel throws on it than the disc did (the same fabric, the same brightness a square
+# metre: RELIGHT), clamped to `max`; `gain` scales the whole room on top. eps (a fraction of the light
+# the disc threw on the middle of the floor) keeps texels the disc hardly lit (lit by the cove, or by
+# light off the walls) from being scaled by a ratio of two near-zeros.
+FABRIC = {'half': (7.405 - 1.8, 4.357 - 1.8), 'radius': 0.6, 'y': 4.073}
+DISC = {'r': 3.048, 'y': 4.073}
+RELIGHT = {'gain': 1.0, 'max': 4.0, 'eps': 0.02, 'step': 4, 'spacing': 0.15}
+RELIT = ['Floor', 'Wall_Front', 'Wall_Left', 'Wall_Right', 'Wall_Rear_Left', 'Wall_Rear_Right', 'Entry_Header',
+         'Red_Front_Panel', 'Red_Left_Panel', 'Front_Skirting', 'Left_Skirting', 'Right_Skirting']
 
 
 def js_round(x):
@@ -163,6 +181,101 @@ def wash(px):
     lin = to_linear(px)
     lin = lin + (peak - lin) * weight
     px[:] = to_srgb(lin)
+
+
+def emitters():
+    """The disc and the fabric as grids of down-facing points: positions (N x 3) and each one's area."""
+    s = RELIGHT['spacing']
+    hx, hz = FABRIC['half']
+    nx, nz = math.ceil(2 * hx / s), math.ceil(2 * hz / s)
+    gx, gz = np.meshgrid(-hx + (np.arange(nx) + 0.5) * 2 * hx / nx, -hz + (np.arange(nz) + 0.5) * 2 * hz / nz)
+    rc = FABRIC['radius']
+    # Its rounded corners: a point past both straight edges' ends is in only within rc of the corner's centre.
+    ox, oz = np.maximum(0, np.abs(gx) - (hx - rc)), np.maximum(0, np.abs(gz) - (hz - rc))
+    inside = ox ** 2 + oz ** 2 <= rc * rc
+    fabric = (np.stack([gx[inside], np.full(inside.sum(), FABRIC['y']), gz[inside]], 1),
+              (4 * hx * hz - (4 - math.pi) * rc * rc) / inside.sum())
+    r = DISC['r']
+    n = math.ceil(2 * r / s)
+    gx, gz = np.meshgrid(-r + (np.arange(n) + 0.5) * 2 * r / n, -r + (np.arange(n) + 0.5) * 2 * r / n)
+    inside = gx ** 2 + gz ** 2 <= r * r
+    # Each point a share of the disc's true area, so the round edge's steps don't change its total.
+    disc = np.stack([gx[inside], np.full(inside.sum(), DISC['y']), gz[inside]], 1), math.pi * r * r / inside.sum()
+    return fabric, disc
+
+
+def irradiance(p, n, emitter):
+    """Light falling on points p (M x 3) with normals n from a down-facing emitter (points, area), in
+    the emitter's own units: the sum of cos at the surface x cos at the emitter / distance²."""
+    q, area = emitter
+    out = np.zeros(len(p))
+    for i in range(0, len(p), 1024):
+        w = q[None, :, :] - p[i:i + 1024, None, :]                     # surface to emitter
+        d2 = np.maximum((w ** 2).sum(-1), 1e-4)
+        cos_s = np.maximum(0, (w * n[i:i + 1024, None, :]).sum(-1))     # times |w|
+        cos_e = np.maximum(0, w[:, :, 1])                               # emitter faces down: times |w|
+        out[i:i + 1024] = (cos_s * cos_e / (d2 * d2)).sum(-1) * area
+    return out
+
+
+def texel_surface(pos, nrm, uv, idx, W, H, step):
+    """Where each texel of a W x H map lies on the mesh, on a grid of every `step`th texel (its
+    centre at ((i + 0.5) step) px, as PIL's resize puts it): position and normal per grid cell (h x w x 3)
+    and the cells the mesh covers."""
+    w, h = math.ceil(W / step), math.ceil(H / step)
+    P = np.zeros((h, w, 3))
+    N = np.zeros((h, w, 3))
+    hit = np.zeros((h, w), bool)
+    tx = uv[:, 0] * W / step - 0.5                                     # uv in grid cells
+    ty = uv[:, 1] * H / step - 0.5
+    for a, b, c in idx.reshape(-1, 3):
+        x0, x1 = max(0, math.floor(min(tx[[a, b, c]]))), min(w - 1, math.ceil(max(tx[[a, b, c]])))
+        y0, y1 = max(0, math.floor(min(ty[[a, b, c]]))), min(h - 1, math.ceil(max(ty[[a, b, c]])))
+        if x1 < x0 or y1 < y0:
+            continue
+        gy, gx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+        den = (ty[b] - ty[c]) * (tx[a] - tx[c]) + (tx[c] - tx[b]) * (ty[a] - ty[c])
+        if abs(den) < 1e-12:
+            continue
+        la = ((ty[b] - ty[c]) * (gx - tx[c]) + (tx[c] - tx[b]) * (gy - ty[c])) / den
+        lb = ((ty[c] - ty[a]) * (gx - tx[c]) + (tx[a] - tx[c]) * (gy - ty[c])) / den
+        lc = 1 - la - lb
+        inside = (la >= -1e-6) & (lb >= -1e-6) & (lc >= -1e-6)
+        if not inside.any():
+            continue
+        bc = np.stack([la, lb, lc], -1)[inside]
+        P[gy[inside], gx[inside]] = bc @ pos[[a, b, c]]
+        N[gy[inside], gx[inside]] = bc @ nrm[[a, b, c]]
+        hit[gy[inside], gx[inside]] = True
+    N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
+    return P, N, hit
+
+
+def relight_ratio(pos, nrm, uv, idx, W, H, emit, eps):
+    """How much to scale a W x H baked map by, texel by texel (H x W): the fabric's light over the
+    disc's (RELIGHT), worked out on a coarse grid, spread a few cells past the mesh's islands (so
+    mipmaps blend into the same light), and scaled up smoothly to the map."""
+    step = RELIGHT['step']
+    P, N, hit = texel_surface(pos, nrm, uv, idx, W, H, step)
+    ratio = np.ones(hit.shape)
+    if hit.any():
+        e_fab = irradiance(P[hit], N[hit], emit[0])
+        e_disc = irradiance(P[hit], N[hit], emit[1])
+        ratio[hit] = np.clip(RELIGHT['gain'] * (e_fab + eps) / (e_disc + eps), 1, RELIGHT['max'])
+    # Out from the islands: each empty cell next to filled ones takes their mean, a few rounds over.
+    filled = hit.copy()
+    for _ in range(4):
+        total = np.zeros(ratio.shape)
+        count = np.zeros(ratio.shape)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            total += np.roll(np.where(filled, ratio, 0), (dy, dx), (0, 1))
+            count += np.roll(filled, (dy, dx), (0, 1))
+        grow = ~filled & (count > 0)
+        ratio[grow] = total[grow] / count[grow]
+        filled |= grow
+    h, w = ratio.shape
+    big = Image.fromarray(ratio.astype(np.float32), 'F').resize((w * step, h * step), Image.BILINEAR)
+    return np.asarray(big, np.float64)[:H, :W], ratio[hit]
 
 
 def png(img):
@@ -251,27 +364,59 @@ def main():
     node_by_name = {n.get('name'): n for n in j['nodes']}
     mat_of = lambda name: j['materials'][j['meshes'][node_by_name[name]['mesh']]['primitives'][0]['material']]
 
-    # 1. Repaint the frames' shadows into the walls' maps.
-    image_bytes = {}                                 # image index -> new PNG bytes
-    for sh in FRAME_SHADOWS:
-        m = mat_of(sh['mesh'])
-        for key in ('emissiveTexture', 'occlusionTexture'):
-            img_i = j['textures'][m[key]['index']]['source']
+    # The maps the bake changes, each read once: image index -> [pixels (H x W x C floats), mode].
+    maps = {}
+
+    def pixels(name, key):
+        img_i = j['textures'][mat_of(name)[key]['index']]['source']
+        if img_i not in maps:
             img = Image.open(io.BytesIO(view_bytes(j['images'][img_i]['bufferView'])))
-            mode = img.mode
             px = np.asarray(img, np.float64)
-            if px.ndim == 2:
-                px = px[:, :, None]
-            px = px.copy()
+            maps[img_i] = [(px[:, :, None] if px.ndim == 2 else px).copy(), img.mode]
+        return maps[img_i][0]
+
+    def read_accessor(i):
+        a = j['accessors'][i]
+        bv = j['bufferViews'][a['bufferView']]
+        k = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        dt = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a['componentType']]
+        size = np.dtype(dt).itemsize
+        stride = bv.get('byteStride', k * size)
+        data = view_bytes(a['bufferView'])[a.get('byteOffset', 0):]
+        rows = [np.frombuffer(data[r * stride:r * stride + k * size], dt) for r in range(a['count'])]
+        return np.array(rows, np.float64 if dt == np.float32 else np.int64).reshape(a['count'], k)
+
+    # 1. Repaint the frames' shadows into the walls' maps.
+    for sh in FRAME_SHADOWS:
+        for key in ('emissiveTexture', 'occlusionTexture'):
+            px = pixels(sh['mesh'], key)
             repaint(px, sh['along'], sh['span'], sh.get('u', (0, 1)), across=sh.get('across'))
-            if sh['mesh'] == 'Red_Front_Panel' and key == 'emissiveTexture':
-                plain = np.clip(np.rint(px), 0, 255).astype(np.uint8)
-                plain_front = png(Image.fromarray(plain, mode))     # 5. the panel as it was, for the floors
-                wash(px)
-                print(f'  lit the labels: {WASH}')
-            out = np.clip(np.rint(px), 0, 255).astype(np.uint8)
-            image_bytes[img_i] = png(Image.fromarray(out[:, :, 0] if mode == 'L' else out, mode))
-            print(f'  repainted {sh["mesh"]} {key}: {img.size[0]} x {img.size[1]}')
+            print(f'  repainted {sh["mesh"]} {key}: {px.shape[1]} x {px.shape[0]}')
+
+    # 6. Relight the room for the stretch fabric ceiling.
+    emit = emitters()
+    eps = RELIGHT['eps'] * irradiance(np.zeros((1, 3)), np.array([[0.0, 1.0, 0.0]]), emit[1])[0]
+    for name in RELIT:
+        pr = j['meshes'][node_by_name[name]['mesh']]['primitives'][0]
+        tc = mat_of(name)['emissiveTexture'].get('texCoord', 0)
+        px = pixels(name, 'emissiveTexture')
+        ratio, cells = relight_ratio(read_accessor(pr['attributes']['POSITION']), read_accessor(pr['attributes']['NORMAL']),
+                                     read_accessor(pr['attributes'][f'TEXCOORD_{tc}']), read_accessor(pr['indices']).ravel(),
+                                     px.shape[1], px.shape[0], emit, eps)
+        px[:, :, :3] = to_srgb(to_linear(px[:, :, :3]) * ratio[:, :, None])
+        print(f'  relit {name}: x{cells.min():.2f} to x{cells.max():.2f} (median x{np.median(cells):.2f})')
+
+    # 5. The front panel as it is before the labels' lights, for the floors; 4. the labels' lights.
+    front_px = pixels('Red_Front_Panel', 'emissiveTexture')
+    front_mode = maps[j['textures'][mat_of('Red_Front_Panel')['emissiveTexture']['index']]['source']][1]
+    plain_front = png(Image.fromarray(np.clip(np.rint(front_px), 0, 255).astype(np.uint8), front_mode))
+    wash(front_px)
+    print(f'  lit the labels: {WASH}')
+
+    image_bytes = {}                                 # image index -> new PNG bytes
+    for img_i, (px, mode) in maps.items():
+        out = np.clip(np.rint(px), 0, 255).astype(np.uint8)
+        image_bytes[img_i] = png(Image.fromarray(out[:, :, 0] if mode == 'L' else out, mode))
 
     # 2. Drop the screens and the kiosk.
     keep_nodes = [i for i, n in enumerate(j['nodes']) if not DROP(n.get('name', ''))]

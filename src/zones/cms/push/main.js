@@ -315,19 +315,39 @@ const act = {
     if (it) { app.canvas.centerOn(it.x + it.w / 2, it.y + it.h / 2); app.canvas.select(it.id); return; }
     act.addCard(mediaId);
   },
-  /** A sticky note or a whiteboard (the side rails), in the middle of the view. */
-  addLocal(kind) {
-    const c = app.canvas.centre();
-    const n = (state.items.length % 6) * 32;
+  /**
+   * A sticky note or a whiteboard (the side rails): centred on `at` (canvas units) where one was
+   * dragged off the rail and let go, else in the middle of the view. It lands clean, not selected,
+   * so no controls show on it: a note with Select on and the caret in it, ready to type on; a
+   * whiteboard with the pen on, ready to write on.
+   */
+  addLocal(kind, at = null) {
+    const c = at ?? app.canvas.centre();
+    const n = at ? 0 : (state.items.length % 6) * 32;
     const [w, hh] = kind === 'note' ? [360, 300] : [960, 540];
     const it = { id: uid(), kind, text: '', color: kind === 'note' ? NOTE_COLOR : BOARD_COLOR, x: Math.round(c.x - w / 2 + n), y: Math.round(c.y - hh / 2 + n), w, h: hh, liveOn: null };
     state.items = [...state.items, it];
+    app.canvas.select(null);
+    app.ui.mode = kind === 'note' ? 'select' : 'pen';   // a note is typed on (the pen would draw on it)
     commit({ name: 'card' });
-    app.canvas.select(it.id);
     if (kind === 'note') app.canvas.focusNote(it.id);
-    else { app.ui.mode = 'pen'; render(); notify('A whiteboard', { description: 'The pen is on: write on it, or pick Select to move it.' }); }
+    // The walkthrough says so itself (guide.js).
+    else if (!app.guiding) notify('A whiteboard', { description: 'The pen is on: write on it, or pick Select to move it.' });
   },
-  setNote(id, text) { const it = state.items.find((i) => i.id === id); if (it) { it.text = text; sync(); } },
+  /** Select, the pen or the eraser (the walkthrough picks the pen for a note on a card). */
+  setMode(m) {
+    if (app.ui.mode === m) return;
+    app.ui.mode = m;
+    render();
+  },
+  setNote(id, text) {
+    const it = state.items.find((i) => i.id === id);
+    if (!it) return;
+    const first = !String(it.text ?? '').trim() && !!String(text).trim();
+    it.text = text;
+    sync();
+    if (first) signal({ name: 'note', id });   // the first words on a note: the walkthrough's sticky note
+  },
   setCard(id, patch) { const it = state.items.find((i) => i.id === id); if (it) { Object.assign(it, patch); commit(); } },
 
   /* canvases */
@@ -615,7 +635,7 @@ const act = {
     list.push(stroke);
     history.undo.push({ target, add: stroke });
     history.redo = [];
-    commit({ name: 'ink' });
+    commit({ name: 'ink', target });
   },
   eraseStroke(target, stroke) {
     const list = target === 'canvas' ? state.ink.canvas : state.ink.cards[target];
@@ -732,7 +752,7 @@ const app = {
   openSettings: () => {}, openCanvases: () => {}, saveAs: () => {}, openShare: () => {},   // chrome.js sets them
   pickFiles: () => {}, screenMenu: () => {}, addScreen: () => {}, openRoom: () => {},   // library.js sets them
   openEnvironment: () => {},       // envsheet.js sets it
-  tourMenu: () => {}, openTour: () => {},   // guide.js sets them
+  tourMenu: () => {}, openArea: () => {},   // guide.js sets them
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   onEvent(fn) { eventFns.add(fn); return () => eventFns.delete(fn); },
   get theme() { return theme; },

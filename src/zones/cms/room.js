@@ -11,8 +11,8 @@ import { url } from '../../util/base.js';
  * map; room reflections and a gloss floor go on top (core/bakedRoom.js).
  *
  * Plan (metres, looking down, +x right, +z toward the entrance; the floor is at y = 0):
- *   Interior      x -7.62..7.62, z -4.572..4.572, ceiling 4.267 (a 20 ft glowing disc in the middle,
- *                 a warm cove round the edge)
+ *   Interior      x -7.62..7.62, z -4.572..4.572, ceiling 4.267 (the model's 20 ft glowing disc,
+ *                 made a stretch fabric panel lined up with a warm cove round the edge: FABRIC)
  *   Front wall    red metal, two 16 × 9 ft screens either side of the White Tusker logo
  *   Left wall     red metal, one screen        Right wall   graphite, one screen
  *   Middle        the kiosk: a 55" 16:9 screen at 45°, facing the entrance
@@ -56,6 +56,16 @@ export const WALL_SCREENS = [{ x: -4.8 }, { x: 0 }, { x: 4.8 }];
 export const KIOSK = { x: 0, z: 0, w: 2.1, h: (2.1 * 9) / 20, tilt: THREE.MathUtils.degToRad(78), frontY: 0.45, bezel: 0.07, depth: 0.14, round: 0.05 };
 KIOSK.centreY = KIOSK.frontY + (KIOSK.h / 2) * Math.sin(KIOSK.tilt);
 
+// The cove's centre line (a rounded rectangle round the ceiling, from the model) and its glow.
+const COVE_LINE = { hx: 7.405, hz: 4.357, r: 0.45, y: 4.155 };
+const COVE_GLOW = { inner: 0.42, outer: 0.17, level: 0.55 };   // metres in toward the room and out to the wall
+// The stretch fabric (the client's call, 2026-12-12): the model's ceiling disc made a rectangle
+// with rounded corners, lined up with the cove, the same gap of dark ceiling all round it. At the
+// disc's height, in its frame. The room's baked light was relit for this panel
+// (tools/room-50x30/bake_room.py, FABRIC): change it there too, and bake again.
+const FABRIC_GAP = 1.8;
+const FABRIC = { halfX: COVE_LINE.hx - FABRIC_GAP, halfZ: COVE_LINE.hz - FABRIC_GAP, radius: 0.6 };
+
 const FLOOR = 'Floor';
 const DISC = 'Ceiling_Disc_Light';
 const COVE = 'Warm_Perimeter_Cove';
@@ -82,8 +92,8 @@ function loadBase(engine) {
   base ??= new GLTFLoader().loadAsync(MODEL_URL).then((gltf) => {
     const model = gltf.scene;
     model.updateMatrixWorld(true);
-    // The stretch fabric square, not round, before the reflections are captured (they show it).
-    squareDisc(model);
+    // The stretch fabric out to the cove, before the reflections are captured (they show it).
+    squareDisc(model, FABRIC);
     // The labels sit out the reflections: captured from each surface's baked map they'd show as
     // pale panels, and plain black lettering has nothing to reflect.
     const labels = model.getObjectByName(LABELS);
@@ -351,10 +361,6 @@ function roundedRect(w, h, r) {
   shape.quadraticCurveTo(-x, -y, -x + r, -y);
   return new THREE.ShapeGeometry(shape, 6);
 }
-
-// The cove's centre line (a rounded rectangle round the ceiling, from the model) and its glow.
-const COVE_LINE = { hx: 7.405, hz: 4.357, r: 0.45, y: 4.155 };
-const COVE_GLOW = { inner: 0.42, outer: 0.17, level: 0.55 };   // metres in toward the room and out to the wall
 
 /**
  * A soft band of light along the cove on the ceiling, brightest on the cove and fading either side,

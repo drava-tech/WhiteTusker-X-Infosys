@@ -185,6 +185,13 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); }
 .pc-rail > div { pointer-events: auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 8px 1px; border: 1px solid var(--border); background: var(--card); box-shadow: var(--shadow-md); scrollbar-width: none; }
 .pc-rail.left > div { border-left: 0; border-radius: 0 4px 4px 0; }
 .pc-rail.right > div { border-right: 0; border-radius: 4px 0 0 4px; }
+/* Note and Whiteboard are dragged off the rail onto the canvas (canvas.js): pressing one doesn't
+   scroll the rail. While one is carried the canvas gets a thin light edge; the card it will be
+   follows the pointer, flat, fainter when it's off the canvas (let go there: nothing is added). */
+.pc-rail [data-rail="note"], .pc-rail [data-rail="board"] { touch-action: none; cursor: grab; }
+.pc-canvas.rail-drop { outline: 1.5px solid color-mix(in oklab, var(--fg) 80%, transparent); outline-offset: -4px; }
+.pc-drag-ghost { position: fixed; z-index: 100; left: 0; top: 0; border: 1.5px solid color-mix(in oklab, var(--fg) 85%, transparent); border-radius: 4px; opacity: 0.9; pointer-events: none; transition: opacity 0.12s; }
+.pc-drag-ghost.off { opacity: 0.4; }
 .pc-rule { flex: none; border-top: 1px solid var(--border); }
 .eb .brand-mark { width: 18px; height: 18px; }
 .pc-tip { position: fixed; z-index: 85; width: 240px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--fg); box-shadow: var(--shadow-lg); pointer-events: none; }

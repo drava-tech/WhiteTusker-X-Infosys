@@ -55,9 +55,10 @@ export const CMS_URL = env.VITE_CMS_URL === 'none' ? '' : env.VITE_CMS_URL || ur
 export const KIOSK_ONLY = 'canvas';
 export const SOUND = false;
 export const GUIDE = false;
-// COACH: the written, animated walkthrough of the Grid (silent, separate from TRAVIS): the tour on
-// the kiosk (zones/cms/push/guide.js), the beacon on the kiosk and the tags over the walls
-// (CmsZone.js). Its words are in zones/cms/script.js (GRID_TOUR, ROOM_GUIDE).
+// COACH: the written, animated walkthrough of the Grid (silent, separate from TRAVIS): the feature
+// walkthroughs on the kiosk (zones/cms/push/guide.js), the numbers beside the kiosk that start them,
+// the beacon on the kiosk and the tags over the walls (CmsZone.js). Its words are in
+// zones/cms/script.js (GRID_FEATURES, ROOM_GUIDE).
 export const COACH = true;
 
 // Room lights (point, area and hemisphere lights) in every zone. Off: the rooms are lit only

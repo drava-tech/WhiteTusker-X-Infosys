@@ -13,7 +13,7 @@ import { setPushLook, setPushState } from './push/board.js';
 import { setBoard, syncBoards } from './shared/render.js';
 import { SCREENS as CMS_SCREENS, SCREEN_ZONES } from './shared/seed.js';
 import { ENTRY, KIOSK, ROOM, SCREEN_H, SCREEN_W, SCREEN_Y, SCREEN_Z, WALL_SCREENS, buildKiosk, buildRoom, buildWall } from './room.js';
-import { CARDS, LINES, LIVE, MODES, OBJECTIVES, ROOM_GUIDE } from './script.js';
+import { CARDS, GRID_FEATURES, LINES, LIVE, MODES, OBJECTIVES, ROOM_GUIDE } from './script.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const EYE = 1.65;
@@ -48,11 +48,23 @@ const MOVE_S = 1.4;
 
 // The Grid's cues in the room (config.js, COACH; words in script.js, ROOM_GUIDE): a beacon on the
 // kiosk until it's first used, and tags on the three walls (which one, which way to throw) for a
-// while after the kiosk first comes up and whenever the Grid's tour is on its throwing step.
+// while after the kiosk first comes up and whenever a Grid walkthrough is on a throwing step, and
+// the numbers beside the kiosk that start the walkthroughs of its features.
 const TAGS_MS = 6000;
 const WALL_TAGS = WALL_SCREENS.map(({ x }) => V(x, SCREEN_Y + SCREEN_H / 2 - 0.12, SCREEN_Z + 0.02));
 const WALL_WORDS = ['left', 'centre', 'right'];
 const coarse = matchMedia('(pointer: coarse)');
+// The numbers beside the kiosk while it's in use (Hud.features): one for each of the Grid's feature
+// areas with a walkthrough (script.js, GRID_FEATURES; push/guide.js runs it), 1–5 down the left
+// edge of its screen and 6–10 down the right, each in its fifth of the edge, GAP px out from it.
+const FEATURE_AREAS = GRID_FEATURES.areas.filter((a) => a.features?.length);
+const FEATURE_GAP = 34;
+/** The box round some points on the screen: { x, y, w, h } (px). */
+const boxOf = (pts) => {
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+};
 
 // The air conditioner, on the right wall between the front corner and the entrance, in view from
 // the entrance; it faces into the room (-x).
@@ -201,14 +213,23 @@ export class CmsZone {
       if (this.app.zone !== this) return;
       if (this.mode === 'kiosk') this.leaveKiosk();
     });
-    // The beacon on the kiosk uses it; the Grid's page says when its tour is ready and which step it's on.
+    // The beacon on the kiosk uses it; the Grid's page says when its walkthrough is ready, which area
+    // and which feature it's on.
     hud.on('beacon', () => { if (this.app.zone === this) this.useKiosk(); });
-    // The tour's instructions are shown in the page's bottom left corner (Hud.coach), not on the
-    // kiosk, where they'd be too small to read; its Skip tour and Skip step go back to the tour.
+    // The walkthrough's instructions are a pop-up on the page beside the option they're about
+    // (Hud.coach / coachAt, placed in #cues), not on the kiosk, where they'd be too small to read;
+    // its Back, Next and × go back to the walkthrough.
     hud.on('coach', (action) => {
       if (this.app.zone !== this) return;
       try { this.pages.canvas?.frame?.contentWindow?.postMessage({ source: 'nex-zone', type: 'guide', action }, location.origin); } catch { /* not loaded */ }
     });
+    // A number beside the kiosk: the Grid walks through that area's features.
+    hud.on('feature', (area) => {
+      if (this.app.zone !== this || this.mode !== 'kiosk') return;
+      try { this.pages.canvas?.frame?.contentWindow?.postMessage({ source: 'nex-zone', type: 'feature', area }, location.origin); } catch { /* not loaded */ }
+    });
+    this.featureArea = null;   // the area the Grid is walking through, or null (its numbers show)
+    this.guideAnchor = null;   // the option its pop-up points at: its box on the Grid's page (px)
     this.guideStep = null;
     this.tagsUntil = 0;
     addEventListener('message', (e) => {
@@ -216,6 +237,8 @@ export class CmsZone {
       if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow || e.data?.source !== 'grid-guide') return;
       if (e.data.ready) this.#tellKiosk();
       if ('step' in e.data) this.guideStep = e.data.step;
+      if ('area' in e.data) { this.featureArea = e.data.area; if (e.data.area != null) this.done.add('features'); }
+      if ('anchor' in e.data) this.guideAnchor = e.data.anchor;
       if ('panel' in e.data) hud.coach(this.app.zone === this && this.mode === 'kiosk' ? e.data.panel : null);
     });
   }
@@ -560,6 +583,7 @@ export class CmsZone {
     app.hud.helpSection(null);
     app.hud.beacon(null);
     app.hud.tags(null);
+    app.hud.features(null);
     app.hud.coach(null);
     this.liveView.hide();
     this.slide?.done();
@@ -689,11 +713,12 @@ export class CmsZone {
     this.page.setInteractive(false);
     hud.skipButton(false);
     hud.tags(null);
+    hud.features(null);
     hud.coach(null);
     this.#tellKiosk(false);
   }
 
-  /** Tell the Grid's page whether the kiosk is in use (its tour starts, pauses and picks up with it). */
+  /** Tell the Grid's page whether the kiosk is in use (a walkthrough pauses and picks up with it). */
   #tellKiosk(on = this.mode === 'kiosk' && this.screenMode === 'canvas' && !this.busy) {
     try { this.pages.canvas?.frame?.contentWindow?.postMessage({ source: 'nex-zone', type: 'kiosk', on }, location.origin); } catch { /* not loaded yet: it asks when it is */ }
   }
@@ -715,12 +740,49 @@ export class CmsZone {
     if (!COACH || !this.pages.canvas || this.app.zone !== this) return;
     const beacon = this.mode === 'play' && !this.busy && !this.going && !player.scripted && !this.done.has('kiosk') && this.screenMode === 'canvas';
     hud.beacon(beacon ? this.#onScreen(this.page.backing.getWorldPosition(this.#kioskAt)) : null, coarse.matches ? ROOM_GUIDE.beacon.tap : ROOM_GUIDE.beacon.click);
-    const tags = this.mode === 'kiosk' && !this.busy && this.screenMode === 'canvas' && (this.guideStep === 'throw' || this.guideStep === 'board' || performance.now() < this.tagsUntil);
+    const using = this.mode === 'kiosk' && !this.busy && this.screenMode === 'canvas';
+    const tags = using && (this.guideStep === 'throw' || performance.now() < this.tagsUntil);
     hud.tags(tags ? WALL_TAGS.map((v, i) => {
       const p = this.#onScreen(v);
       return p && { x: p.x, y: Math.max(p.y + 6, 72), text: ROOM_GUIDE.walls[WALL_WORDS[i]] };
     }) : null);
+    // While an area is walked through its numbers make way for the pop-up, which goes beside the
+    // option it's about, pointing at it; they come back when it ends.
+    const kiosk = using ? this.#kioskCorners() : null;
+    hud.features(kiosk && this.featureArea == null ? this.#featureSpots(kiosk) : null, { pulse: !this.done.has('features') });
+    hud.coachAt(kiosk && this.featureArea != null ? this.#anchorBox() : null, kiosk && boxOf(Object.values(kiosk)));
   }
+
+  /** A point on the kiosk's page (x, y from -1 to 1, its middle 0) on the screen (px), or null. */
+  #onPage(x, y) {
+    const { backing, width: w, height: h } = this.page;
+    return this.#onScreen(this.#corner.set((x * w) / 2, (y * h) / 2, 0).applyMatrix4(backing.matrixWorld));
+  }
+  /** The kiosk page's corners on the screen (px), or null when one is out of view. */
+  #kioskCorners() {
+    this.page.backing.updateWorldMatrix(true, false);
+    const tl = this.#onPage(-1, 1), bl = this.#onPage(-1, -1), tr = this.#onPage(1, 1), br = this.#onPage(1, -1);
+    return tl && bl && tr && br ? { tl, bl, tr, br } : null;
+  }
+  /** The option the Grid's walkthrough points at (its box on the Grid's page, sent as page px) on the screen (px), or null. */
+  #anchorBox() {
+    const a = this.guideAnchor;
+    if (!a?.vw || !a?.vh) return null;
+    const x0 = (a.left / a.vw) * 2 - 1, x1 = ((a.left + a.width) / a.vw) * 2 - 1;
+    const y0 = 1 - (a.top / a.vh) * 2, y1 = 1 - ((a.top + a.height) / a.vh) * 2;
+    const pts = [this.#onPage(x0, y0), this.#onPage(x1, y0), this.#onPage(x0, y1), this.#onPage(x1, y1)];
+    return pts.every(Boolean) ? boxOf(pts) : null;
+  }
+
+  /** Where the feature numbers go beside the kiosk's screen (Hud.features), from its corners. */
+  #featureSpots({ tl, bl, tr, br }) {
+    return FEATURE_AREAS.map(({ n, title }) => {
+      const left = n <= 5, k = ((left ? n : n - 5) - 0.5) / 5;
+      const [a, b] = left ? [tl, bl] : [tr, br];
+      return { n, title, side: left ? 'left' : 'right', active: this.featureArea === n, x: a.x + (b.x - a.x) * k + (left ? -FEATURE_GAP : FEATURE_GAP), y: a.y + (b.y - a.y) * k };
+    });
+  }
+  #corner = new THREE.Vector3();
 
   async leaveKiosk() {
     if (this.mode !== 'kiosk' || this.busy) return;

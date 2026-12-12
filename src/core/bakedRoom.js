@@ -58,32 +58,65 @@ export function roomReflections(renderer, model, { boxMin: min, boxMax: max, isF
  * as wide as the disc was; the ring becomes a square frame of the same width and depth. Run it on
  * the loaded model before roomReflections, so the reflections show the square too. The floor's
  * baked light under it stays as it was baked (a soft round pool): only a new bake changes that.
+ * halfX, halfZ: a rectangle of that half width (x) and half depth (z), centred where the disc was,
+ * instead of the disc's square (the Nex Zone's room: zones/cms/room.js FABRIC), its frame as the
+ * ring was. radius: its corners rounded (metres), the frame's following them. y: at that height
+ * instead of the disc's, the frame then 1 cm deep just above it.
  */
-export function squareDisc(model, { light = 'Ceiling_Disc_Light', rim = 'Ceiling_Disc_Rim' } = {}) {
+export function squareDisc(model, { light = 'Ceiling_Disc_Light', rim = 'Ceiling_Disc_Rim', halfX = null, halfZ = null, radius = 0, y: at = null } = {}) {
   const disc = model.getObjectByName(light);
   if (!disc?.isMesh) return;
   disc.geometry.computeBoundingBox();
   const b = disc.geometry.boundingBox;
   const c = b.getCenter(new THREE.Vector3());
-  const side = b.max.x - b.min.x;
-  // A plane faces +z: turned a quarter about x, it faces down, at the disc's height and centre.
-  disc.geometry = new THREE.PlaneGeometry(side, side).rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
+  const custom = halfX != null && halfZ != null;
+  const sx = custom ? 2 * halfX : b.max.x - b.min.x, sz = custom ? 2 * halfZ : sx;
+  if (custom && at != null) c.y = at;
+  const round = Math.min(Math.max(0, radius), sx / 2, sz / 2);
+  // Drawn in x/y facing +z: turned a quarter about x, it faces down (its y becomes the room's z), at
+  // the disc's height and centre.
+  disc.geometry = (round > 0 ? new THREE.ShapeGeometry(roundedRectShape(sx / 2, sz / 2, round), 12) : new THREE.PlaneGeometry(sx, sz))
+    .rotateX(Math.PI / 2).translate(c.x, c.y, c.z);
 
   const ring = model.getObjectByName(rim);
   if (!ring?.isMesh) return;
   ring.geometry.computeBoundingBox();
   const r = ring.geometry.boundingBox;
-  const t = Math.max(0.01, (r.max.x - r.min.x - side) / 2);   // the ring's width outside the light
-  const depth = r.max.y - r.min.y, y = (r.max.y + r.min.y) / 2;
-  const out = side + 2 * t;
-  const bar = (w, d, x, z) => new THREE.BoxGeometry(w, depth, d).translate(x, y, z);
-  ring.geometry = mergeGeometries([
-    bar(out, t, c.x, c.z - side / 2 - t / 2), bar(out, t, c.x, c.z + side / 2 + t / 2),
-    bar(t, side, c.x - side / 2 - t / 2, c.z), bar(t, side, c.x + side / 2 + t / 2, c.z),
-  ]);
+  const t = Math.max(0.01, (r.max.x - r.min.x - (b.max.x - b.min.x)) / 2);   // the ring's width outside the light
+  const moved = custom && at != null;   // lifted off the disc's height: the frame thin, just above it
+  const depth = moved ? 0.01 : r.max.y - r.min.y;
+  const y = moved ? c.y + depth / 2 + 0.001 : (r.max.y + r.min.y) / 2;
+  if (round > 0) {
+    // A rounded band t wide round the light, extruded `depth` (down, once turned), its top at y + depth / 2.
+    const band = roundedRectShape(sx / 2 + t, sz / 2 + t, round + t);
+    band.holes.push(roundedRectShape(sx / 2, sz / 2, round));
+    ring.geometry = new THREE.ExtrudeGeometry(band, { depth, bevelEnabled: false, curveSegments: 12 })
+      .rotateX(Math.PI / 2).translate(c.x, y + depth / 2, c.z);
+  } else {
+    const bar = (w, d, x, z) => new THREE.BoxGeometry(w, depth, d).translate(x, y, z);
+    ring.geometry = mergeGeometries([
+      bar(sx + 2 * t, t, c.x, c.z - sz / 2 - t / 2), bar(sx + 2 * t, t, c.x, c.z + sz / 2 + t / 2),
+      bar(t, sz, c.x - sx / 2 - t / 2, c.z), bar(t, sz, c.x + sx / 2 + t / 2, c.z),
+    ]);
+  }
   // The ring's own material is baked into a map laid out for the round ring: black metal of its
   // own instead. No glow (emissive 0), so the reflections capture it black, not as a light.
   ring.material = new THREE.MeshStandardMaterial({ color: 0x030405, emissive: 0x000000, metalness: 0.75, roughness: 0.25 });
+}
+
+/** A rectangle hx by hy either side of the origin with corners of radius r, as a Shape (x/y). */
+function roundedRectShape(hx, hy, r) {
+  const s = new THREE.Shape();
+  s.moveTo(-hx + r, -hy);
+  s.lineTo(hx - r, -hy);
+  s.absarc(hx - r, -hy + r, r, -Math.PI / 2, 0);
+  s.lineTo(hx, hy - r);
+  s.absarc(hx - r, hy - r, r, 0, Math.PI / 2);
+  s.lineTo(-hx + r, hy);
+  s.absarc(-hx + r, hy - r, r, Math.PI / 2, Math.PI);
+  s.lineTo(-hx, -hy + r);
+  s.absarc(-hx + r, -hy + r, r, Math.PI, Math.PI * 1.5);
+  return s;
 }
 
 /** Patch a material's environment lookup to reflect off the room's box instead of infinitely far away. */

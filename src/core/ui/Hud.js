@@ -2,6 +2,7 @@ import { Emitter } from '../../util/Emitter.js';
 import { BRAND } from '../../config.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
 
 /**
  * Everything drawn over the 3D view: zone title, objectives, captions (TRAVIS or a guest speaker),
@@ -10,7 +11,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * Emits: 'voice' (bool), 'sound' (bool), 'quality' ('high'|'low'), 'teleport' (stopId),
  *        'step' (-1 | 1, previous / next stop), 'overlay' (bool — true while a dialog/map
  *        covers the view), 'skip', 'enter' (step inside the Welcome Zone), 'beacon',
- *        'coach' ('skip' | 'end', from the Grid walkthrough's panel).
+ *        'coach' ('back' | 'skip' | 'end', from the Grid walkthrough's pop-up: Back, Next, ×),
+ *        'feature' (n, a number beside the kiosk: the Grid's feature area to walk through).
  */
 export class Hud extends Emitter {
   constructor(root, { zones, settings }) {
@@ -70,6 +72,7 @@ export class Hud extends Emitter {
     <button type="button" class="beacon" data-act="beacon" hidden><span class="beacon-in"><i class="beacon-ring"></i><i class="beacon-ring late"></i>
       <svg class="beacon-hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span class="beacon-text"></span></span></button>
     <div class="wall-tags" aria-hidden="true"></div>
+    <nav class="features" aria-label="The Grid's features"></nav>
     <aside class="coach" role="status" aria-live="polite" aria-label="How to use the Grid" hidden></aside>
     <nav class="stops" hidden aria-label="Stops in this zone">
       <button type="button" class="st-step" data-step="-1" aria-label="Previous stop">←</button>
@@ -155,6 +158,8 @@ export class Hud extends Emitter {
       if (act === 'beacon') this.emit('beacon');
       const coach = e.target.closest('[data-coach]')?.dataset.coach;
       if (coach) this.emit('coach', coach);
+      const feature = e.target.closest('[data-feature]');
+      if (feature) { feature.blur(); this.emit('feature', Number(feature.dataset.feature)); }
       if (act === 'voice') this.setVoice(!this.voiceOn);
       if (act === 'sound') this.setSound(!this.soundOn);
       if (e.target.closest('[data-close]')) this.close(e.target.closest('[data-overlay]').dataset.overlay);
@@ -451,30 +456,111 @@ export class Hud extends Emitter {
   }
 
   /**
-   * The Grid's walkthrough instructions, in the page's bottom left corner (the tour runs on the
-   * kiosk, push/guide.js, and sends what to say): { kind: 'step', chapter, step, k, title, body,
-   * closeFirst, ok, labels } or { kind: 'finish', title, body }, or null to hide. Its Skip tour
-   * (always there) and Skip step emit 'coach' ('end' | 'skip').
+   * Numbered buttons beside the kiosk, one for each of the Grid's feature areas that has a
+   * walkthrough: [{ n, title, x, y, side: 'left' | 'right', active }] (x, y: the number's middle, px;
+   * the title on the outer side), or null to hide them. pulse: they invite a first click. A click
+   * emits 'feature' (n).
+   */
+  features(list, { pulse = false } = {}) {
+    const el = this.$('.features');
+    if (!list?.length) { if (el.childElementCount) { el.innerHTML = ''; delete el.dataset.key; } return; }
+    const key = list.map((f) => `${f.n}|${f.title}|${f.side}`).join('~');
+    if (el.dataset.key !== key) {
+      el.innerHTML = list.map((f) => `<button type="button" class="feature ${f.side}" data-feature="${f.n}" aria-label="${esc(`${f.n}: ${f.title}`)}"><i class="feature-ring" aria-hidden="true"></i><b>${f.n}</b><span>${esc(f.title)}</span></button>`).join('');
+      el.dataset.key = key;
+    }
+    el.classList.toggle('pulse', pulse);
+    [...el.children].forEach((b, i) => {
+      const f = list[i];
+      b.classList.toggle('active', !!f.active);
+      b.setAttribute('aria-pressed', String(!!f.active));
+      b.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px)`;
+    });
+  }
+
+  /**
+   * The Grid's walkthrough instructions (the walkthrough runs on the kiosk, push/guide.js, and sends
+   * what to say): { kind: 'step', chapter, step, n, total, title, body, closeFirst, ok, explain,
+   * canBack, labels: { done, back, next, close } } or { kind: 'finish', title, body }, or null to
+   * hide. A pop-up beside the option it's about (coachAt), else the page's bottom left corner. Its
+   * Back, Next and × emit 'coach' ('back' | 'skip' | 'end').
    */
   coach(c) {
     const el = this.$('.coach');
     if (!c) { el.hidden = true; delete el.dataset.key; return; }
     el.hidden = false;
-    el.classList.toggle('ok', !!c.ok);
+    if (el.classList.contains('ok') !== !!c.ok) { el.classList.toggle('ok', !!c.ok); this.#coachSize = null; }
     el.classList.toggle('finish', c.kind === 'finish');
     // Drawn again only when the words change ("Done" is a class), so it doesn't flicker.
     const key = JSON.stringify({ ...c, ok: false });
     if (el.dataset.key === key) return;
     el.dataset.key = key;
+    this.#coachSize = null;
+    const L = c.labels ?? {};
+    const dots = Array.from({ length: c.total ?? 0 }, (_, i) => `<i class="${i + 1 === c.n ? 'on' : i + 1 < c.n ? 'past' : ''}"></i>`).join('');
     el.innerHTML = c.kind === 'finish'
-      ? `<i class="coach-bar" style="--k:1"></i><div class="coach-done"><span class="coach-tick" aria-hidden="true">✓</span><div><h3>${esc(c.title)}</h3><p>${esc(c.body)}</p></div></div>`
-      : `<i class="coach-bar" style="--k:${Number(c.k).toFixed(3)}"></i>
+      ? `<div class="coach-done"><span class="coach-tick" aria-hidden="true">✓</span><div><h3>${esc(c.title)}</h3><p>${esc(c.body)}</p></div></div>`
+      : `<i class="coach-arrow" aria-hidden="true"></i>
+        <button type="button" class="coach-x" data-coach="end" aria-label="${esc(L.close)}">×</button>
         <div class="coach-meta"><span>${esc(c.chapter)}</span><span>${esc(c.step)}</span></div>
         <h3>${esc(c.title)}</h3>
         <p class="${c.closeFirst ? 'coach-close' : ''}">${esc(c.body)}</p>
-        <div class="coach-ok"><span aria-hidden="true">✓</span> ${esc(c.labels.done)}</div>
-        <div class="coach-links"><button type="button" class="coach-end" data-coach="end">${esc(c.labels.end)}</button><button type="button" data-coach="skip">${esc(c.labels.skip)}</button></div>`;
+        <div class="coach-ok"><span aria-hidden="true">✓</span> ${esc(L.done)}</div>
+        <div class="coach-foot">
+          <span class="coach-dots" aria-hidden="true">${dots}</span>
+          ${c.canBack ? `<button type="button" class="coach-back" data-coach="back">${esc(L.back)}</button>` : ''}
+          <button type="button" class="coach-next" data-coach="skip">${esc(L.next)}</button>
+        </div>`;
   }
+
+  /**
+   * Where the walkthrough's pop-up goes, every frame: beside the option it's about (anchor: its box
+   * on the page, { x, y, w, h } px), with an arrow pointing at it. First on the side away from the
+   * kiosk's middle (kiosk: the kiosk screen's box), where there's room beside the kiosk; else the
+   * other side, below, or above: never over the option. With no anchor (the finish, a narrow
+   * window) it goes back to the page's bottom left corner. Writes only when its place changes.
+   */
+  coachAt(anchor, kiosk = null) {
+    const el = this.$('.coach');
+    if (el.hidden) return;
+    const pop = !!anchor && !el.classList.contains('finish') && innerWidth >= 720;
+    if (el.classList.contains('pop') !== pop) {
+      el.classList.toggle('pop', pop);
+      this.#coachSize = null;
+      delete el.dataset.pos;
+      if (!pop) { el.style.left = el.style.top = ''; delete el.dataset.side; return; }
+      el.style.transition = 'none';   // where it first shows: no gliding in from the corner
+    }
+    if (!pop) return;
+    const s = (this.#coachSize ??= { w: el.offsetWidth, h: el.offsetHeight });
+    const M = 8, G = 18;   // from the window's edges; from the option (room for the arrow)
+    const W = innerWidth, H = innerHeight;
+    const cx = anchor.x + anchor.w / 2, cy = anchor.y + anchor.h / 2;
+    const outer = cx < (kiosk ? kiosk.x + kiosk.w / 2 : W / 2) ? 'left' : 'right';
+    const fits = {
+      left: anchor.x - G - s.w >= M,
+      right: anchor.x + anchor.w + G + s.w <= W - M,
+      bottom: anchor.y + anchor.h + G + s.h <= H - M,
+      top: anchor.y - G - s.h >= M,
+    };
+    const side = [outer, outer === 'left' ? 'right' : 'left', 'bottom', 'top'].find((k) => fits[k]) ?? outer;
+    const across = side === 'left' || side === 'right';
+    let x = across ? (side === 'left' ? anchor.x - G - s.w : anchor.x + anchor.w + G) : cx - s.w / 2;
+    let y = across ? cy - s.h / 2 : side === 'top' ? anchor.y - G - s.h : anchor.y + anchor.h + G;
+    x = clamp(x, M, W - M - s.w);
+    y = clamp(y, M, H - M - s.h);
+    // The arrow, on the edge facing the option, at the option's middle (kept off the corners).
+    const along = across ? clamp(cy - y, 18, s.h - 18) : clamp(cx - x, 18, s.w - 18);
+    const pos = `${Math.round(x)},${Math.round(y)},${side},${Math.round(along)}`;
+    if (el.dataset.pos === pos) return;
+    el.dataset.pos = pos;
+    if (el.dataset.side !== side) el.dataset.side = side;
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    el.style.setProperty('--along', `${Math.round(along)}px`);
+    if (el.style.transition) { void el.offsetWidth; el.style.transition = ''; }
+  }
+  #coachSize = null;
 
   /** One more part of the help dialog for the zone (how to use what's in it), or null. */
   helpSection(sec) {
