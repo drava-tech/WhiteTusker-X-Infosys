@@ -29,7 +29,6 @@ const FINE = matchMedia('(pointer: fine)');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 const EDGE_ORDER = ['top', 'left', 'right'];
 const OK_MS = 900;               // how long "Done" shows before the next step
-const NOTE_PAUSE = 1500;         // a note on a card: writing stops this long (ms) before it asks to send it
 const FINISH_MS = 4000;          // how long "You're ready" stays before the panel goes
 const NARROW = 520;              // a canvas narrower than this (px) has the panel across it
 /** Something a step opened that covers the console: a dialog, a menu, Environment's sheet. */
@@ -96,6 +95,8 @@ export function initGuide(app) {
   /** The newest whiteboard on the canvas, and the rail's button that opens one. */
   const boardCard = () => [...app.state.items].reverse().find((i) => i.kind === 'board') ?? null;
   const boardBtn = () => $('.pc-rail.left [data-rail="board"]');
+  /** The whiteboard's Send to (it shows while the card is selected). */
+  const boardSend = () => cardEl(boardCard())?.querySelector('.pc-csend') ?? null;
   /** The screens on the edges that show, top first. */
   const slots = () => EDGE_ORDER.flatMap((e) => [...document.querySelectorAll(`.pc-edge.${e}:not([hidden]) .pc-slot.on:not(.sharing)`)]);
   const overlayOpen = () => !!document.querySelector(OVERLAY);
@@ -227,11 +228,6 @@ export function initGuide(app) {
   };
   /** A card of `kind` put on the canvas since this feature started (not one that was there). */
   const fresh = (kind) => [...app.state.items].reverse().find((i) => i.kind === kind && !seen.has(i.id)) ?? null;
-  /** A note on a card: its strokes so far, the card's Send to (it shows while the card's selected). */
-  const inkOn = (it) => (it ? app.state.ink.cards[it.id]?.length ?? 0 : 0);
-  const sendBtn = () => cardEl(mediaCard())?.querySelector('.pc-csend') ?? null;
-  let inkStart = 0, inkAt = 0;   // the card's strokes when the feature started; when the last stroke was made
-  app.onEvent((ev) => { if (ev.name === 'ink') inkAt = performance.now(); });
 
   const FEATURES = {
     canvas: {
@@ -266,21 +262,18 @@ export function initGuide(app) {
       },
       done: { event: 'ink', test: (ev) => ev.target === fresh('board')?.id },
     },
-    cardnote: {
-      // The pen comes on by itself: write a note on the picture. Once the writing has stopped for a
-      // moment, send the card to a screen with its Send to (the card is selected so it shows): the
-      // note goes with the picture (state.js, resolvePush). Writing again goes back a phase.
-      prep: () => { const it = ensureCard(); app.canvas.select(null); inkStart = inkOn(it); app.act.setMode('pen'); },
-      phase: () => (inkOn(mediaCard()) > inkStart && performance.now() - inkAt > NOTE_PAUSE ? 'send' : 'main'),
-      enter: (ph) => { const it = mediaCard(); if (ph === 'send' && it) app.canvas.select(it.id); },
-      target: (ph) => (ph === 'send' && rectOf(sendBtn()) ? sendBtn() : cardEl(mediaCard())),
-      tags: (ph) => (ph === 'main' ? [[cardEl(mediaCard()), T.cardnote, 'top']] : []),
-      anim: (n, ph) => {
-        if (ph === 'send') return tapAt(sendBtn());
-        const c = rectOf(cardEl(mediaCard()));
-        return c && scribble(mid(c), Math.min(140, c.width * 0.5));
+    boardsend: {
+      // The whiteboard (the last one, or a new one if there's none) selected, so its Send to shows:
+      // tap it and pick a screen; the room's wall shows the whiteboard (main.js, pushBoard).
+      prep: () => {
+        if (!boardCard()) app.act.addLocal('board');
+        const it = boardCard();
+        intoView(it);
+        if (it) app.canvas.select(it.id);
       },
-      done: { event: 'push', test: () => !!mediaCard()?.liveOn && inkOn(mediaCard()) > inkStart },
+      target: () => (rectOf(boardSend()) ? boardSend() : cardEl(boardCard())),
+      anim: () => tapAt(boardSend()),
+      done: { event: 'push', test: (ev) => !!ev.board && !!boardCard()?.liveOn },
     },
   };
 

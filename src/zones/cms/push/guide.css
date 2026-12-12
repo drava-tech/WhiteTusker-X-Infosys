@@ -26,7 +26,7 @@ html.light .pg-layer { --pg-line: var(--ink); }
 
 /* The writing the hand makes, and (reduced motion) the arrow for a move. */
 .pg-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.pg-ink { fill: none; stroke: var(--primary); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+.pg-ink { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 .pg-arrow { display: none; stroke: var(--primary); stroke-width: 3; stroke-dasharray: 8 6; }
 .pg-svg marker path { fill: var(--primary); }
 

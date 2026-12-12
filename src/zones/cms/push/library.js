@@ -29,7 +29,7 @@ const mb = (n) => { const v = n / 1048576; return `${v >= 10 ? Math.round(v) : v
 
 export function initLibrary(app, lib) {
   const ui = {
-    collapsed: false,              // open on every visit, as the console starts
+    collapsed: true,               // folded away on every visit (Show library brings it up): more canvas
     place: 'online',               // Online: the workspace's Media | Local: this device's files (the Grid app only)
     source: 'all',                 // the sheet's filter: all | upload | email | download
   };

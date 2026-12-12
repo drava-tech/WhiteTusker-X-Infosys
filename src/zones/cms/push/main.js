@@ -40,7 +40,7 @@ const UPLOAD_MS = 1400;          // how long a simulated upload takes
 const THEME_KEY = 'theme';
 const SETTINGS_KEY = 'grid-settings';
 const SETTINGS = { frame: true, passivePen: false, pens: true, palm: true, hands: false, trayMail: true, trayOnedrive: true, trayGoogle: true };
-const UI = () => ({ section: 'media', mode: 'select', color: '#e11d48', size: 4, eraser: 24, shape: 'free', target: 'canvas', pushTarget: null });
+const UI = () => ({ section: 'media', mode: 'select', color: '#e11d48', size: 2, eraser: 24, shape: 'free', target: 'canvas', pushTarget: null });
 
 /* ---------------------------------------------------------------- state */
 
@@ -333,12 +333,6 @@ const act = {
     if (kind === 'note') app.canvas.focusNote(it.id);
     // The walkthrough says so itself (guide.js).
     else if (!app.guiding) notify('A whiteboard', { description: 'The pen is on: write on it, or pick Select to move it.' });
-  },
-  /** Select, the pen or the eraser (the walkthrough picks the pen for a note on a card). */
-  setMode(m) {
-    if (app.ui.mode === m) return;
-    app.ui.mode = m;
-    render();
   },
   setNote(id, text) {
     const it = state.items.find((i) => i.id === id);

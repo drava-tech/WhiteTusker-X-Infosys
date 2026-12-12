@@ -99,20 +99,17 @@ export const GRID_FEATURES = {
     {
       n: 1, title: 'Canvas and notes', short: 'One open space for everything the meeting needs.',
       features: [
-        { id: 'canvas', explain: true, title: 'Endless canvas', body: 'Lay out files, notes and pages side by side. Drag an empty part of the canvas to move around, and pinch or scroll to zoom in and out. The map at the top right shows where you are.' },
+        { id: 'canvas', explain: true, title: 'Endless canvas', body: 'Think of it as one big table for your meeting: put files, notes and pictures side by side. Drag an empty spot to move around, and pinch or scroll to zoom. The small map at the top right shows where you are.' },
         {
-          id: 'note', title: 'Sticky notes', body: 'Coloured notes for ideas, lists and checklists. Drag Note from the left-hand rail onto the canvas (or just tap it).',
-          type: { title: 'Sticky notes', body: 'Now type an idea on your note.' },
+          id: 'note', title: 'Sticky notes', body: 'Starting a meeting? Put your first point on a sticky note. Drag Note from the left-hand rail onto the canvas (or just tap it).',
+          type: { title: 'Sticky notes', body: 'Type your first point, for example “Agenda: launch date”.' },
         },
         {
-          id: 'board', title: 'Whiteboard', body: 'Sketch and brainstorm on a whiteboard. Drag Whiteboard from the left-hand rail onto the canvas (or just tap it).',
+          id: 'board', title: 'Whiteboard', body: 'Need to explain an idea? Sketch it on a whiteboard. Drag Whiteboard from the left-hand rail onto the canvas (or just tap it).',
           pen: { title: 'Whiteboard', body: 'Pick the pen at the top left.' },
-          write: { title: 'Whiteboard', body: 'Now write or draw on it.' },
+          write: { title: 'Whiteboard', body: 'Draw your idea on it, for example a quick plan with a few arrows.' },
         },
-        {
-          id: 'cardnote', title: 'Note on a specific card', body: 'A note on a card stays with that file, so comments stay with what they’re about. The pen is on: write a note on this picture.',
-          send: { title: 'Send it to a screen', body: 'Now tap Send to on the card and pick a screen. Your note goes with the picture.' },
-        },
+        { id: 'boardsend', title: 'Show it to the room', body: 'Happy with your sketch? Tap Send to on the whiteboard and pick a screen. Everyone in the room sees it on the wall.' },
       ],
     },
     { n: 2, title: 'Pen and writing', short: 'Write naturally, on anything.' },
@@ -128,7 +125,7 @@ export const GRID_FEATURES = {
   // Labels on the Grid's parts while a feature is shown.
   tags: {
     map: 'Map of the canvas', home: 'Home: back to the middle', drag: 'Drag to move around',
-    cardnote: 'Write your note here', drop: 'Drop it here',
+    drop: 'Drop it here',
   },
 };
 
