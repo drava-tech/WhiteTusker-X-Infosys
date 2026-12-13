@@ -2,6 +2,7 @@ import { Emitter } from '../../util/Emitter.js';
 import { BRAND } from '../../config.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
 
 /**
  * Everything drawn over the 3D view: zone title, objectives, captions (TRAVIS or a guest speaker),
@@ -9,7 +10,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  *
  * Emits: 'voice' (bool), 'sound' (bool), 'quality' ('high'|'low'), 'teleport' (stopId),
  *        'step' (-1 | 1, previous / next stop), 'overlay' (bool — true while a dialog/map
- *        covers the view), 'skip', 'enter' (step inside the Welcome Zone).
+ *        covers the view), 'skip', 'enter' (step inside the Welcome Zone), 'beacon',
+ *        'coach' ('back' | 'skip' | 'end', from the Grid walkthrough's pop-up: Back, Next, ×),
+ *        'feature' (n, a number beside the kiosk: the Grid's feature area to walk through).
  */
 export class Hud extends Emitter {
   constructor(root, { zones, settings }) {
@@ -66,6 +69,11 @@ export class Hud extends Emitter {
     <button type="button" class="skip" hidden><span>Skip arrival</span> <kbd>Space</kbd></button>
     <button type="button" class="enter-cta" hidden><i class="ring-ico"></i>Step inside <kbd>Enter</kbd></button>
     <div class="look-hint" hidden></div>
+    <button type="button" class="beacon" data-act="beacon" hidden><span class="beacon-in"><i class="beacon-ring"></i><i class="beacon-ring late"></i>
+      <svg class="beacon-hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span class="beacon-text"></span></span></button>
+    <div class="wall-tags" aria-hidden="true"></div>
+    <nav class="features" aria-label="The Grid's features"></nav>
+    <aside class="coach" role="status" aria-live="polite" aria-label="How to use the Grid" hidden></aside>
     <nav class="stops" hidden aria-label="Stops in this zone">
       <button type="button" class="st-step" data-step="-1" aria-label="Previous stop">←</button>
       <ol></ol>
@@ -122,6 +130,7 @@ export class Hud extends Emitter {
           <div><h4>Touch</h4><ul>
             <li>Drag anywhere: look</li><li>Tap a ring or a stop: travel there</li><li>Tap an object: use it</li></ul></div>
           ${this.settings.guide !== false ? '<div><h4>TRAVIS link</h4><p class="bridge-help"></p></div>' : ''}
+          <div class="help-extra" hidden><h4></h4><ul></ul></div>
         </div>
       </div>
     </section>
@@ -146,6 +155,11 @@ export class Hud extends Emitter {
       const zone = e.target.closest('.plan [data-zone]')?.dataset.zone;
       if (zone) this.emit('zone', zone);
       if (act === 'help') this.open('help');
+      if (act === 'beacon') this.emit('beacon');
+      const coach = e.target.closest('[data-coach]')?.dataset.coach;
+      if (coach) this.emit('coach', coach);
+      const feature = e.target.closest('[data-feature]');
+      if (feature) { feature.blur(); this.emit('feature', Number(feature.dataset.feature)); }
       if (act === 'voice') this.setVoice(!this.voiceOn);
       if (act === 'sound') this.setSound(!this.soundOn);
       if (e.target.closest('[data-close]')) this.close(e.target.closest('[data-overlay]').dataset.overlay);
@@ -410,6 +424,163 @@ export class Hud extends Emitter {
     el.hidden = false;
     el.querySelector('kbd').textContent = touch ? 'Tap' : 'Click';
     el.querySelector('span').textContent = `${item.verb} · ${item.label}`;
+  }
+
+  /**
+   * A pulsing ring with a hand and a word on something to use (the kiosk, before it's first used),
+   * at a point on the screen (px), or null to hide it. Clicking it emits 'beacon'.
+   */
+  beacon(at, text = '') {
+    const el = this.$('.beacon');
+    if (!at) { if (!el.hidden) el.hidden = true; return; }
+    if (el.hidden) el.hidden = false;
+    el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    if (this.beaconText !== text) {
+      this.beaconText = text;
+      el.querySelector('.beacon-text').textContent = text;
+      el.setAttribute('aria-label', text);
+    }
+  }
+
+  /** Labels over things in the room (the walls): [{ x, y, text } or null when out of view], or null for none. */
+  tags(list) {
+    const el = this.$('.wall-tags');
+    if (!list?.length) { if (el.childElementCount) { el.innerHTML = ''; delete el.dataset.key; } return; }
+    const key = list.map((t) => t?.text ?? '').join('|');
+    if (el.dataset.key !== key) { el.innerHTML = list.map((t) => `<span>${esc(t?.text ?? '')}</span>`).join(''); el.dataset.key = key; }
+    [...el.children].forEach((tag, i) => {
+      const t = list[i];
+      tag.hidden = !t;
+      if (t) tag.style.transform = `translate(${t.x.toFixed(1)}px, ${t.y.toFixed(1)}px) translate(-50%, 0)`;
+    });
+  }
+
+  /**
+   * Numbered buttons beside the kiosk, one for each of the Grid's feature areas that has a
+   * walkthrough: [{ n, title, x, y, side: 'left' | 'right', active }] (x, y: the number's middle, px;
+   * the title on the outer side), or null to hide them. pulse: they invite a first click. A click
+   * emits 'feature' (n).
+   */
+  features(list, { pulse = false } = {}) {
+    const el = this.$('.features');
+    if (!list?.length) { if (el.childElementCount) { el.innerHTML = ''; delete el.dataset.key; } return; }
+    const key = list.map((f) => `${f.n}|${f.title}|${f.side}`).join('~');
+    if (el.dataset.key !== key) {
+      el.innerHTML = list.map((f) => `<button type="button" class="feature ${f.side}" data-feature="${f.n}" aria-label="${esc(`${f.n}: ${f.title}`)}"><i class="feature-ring" aria-hidden="true"></i><b>${f.n}</b><span>${esc(f.title)}</span></button>`).join('');
+      el.dataset.key = key;
+    }
+    el.classList.toggle('pulse', pulse);
+    [...el.children].forEach((b, i) => {
+      const f = list[i];
+      b.classList.toggle('active', !!f.active);
+      b.setAttribute('aria-pressed', String(!!f.active));
+      b.style.transform = `translate(${f.x.toFixed(1)}px, ${f.y.toFixed(1)}px)`;
+    });
+  }
+
+  /**
+   * The Grid's walkthrough instructions (the walkthrough runs on the kiosk, push/guide.js, and sends
+   * what to say): { kind: 'step', chapter, step, n, total, title, body, closeFirst, ok, explain,
+   * canBack, labels: { done, back, next, close } } or { kind: 'finish', title, body }, or null to
+   * hide. A pop-up beside the option it's about (coachAt), else the page's bottom left corner. Its
+   * Back, Next and × emit 'coach' ('back' | 'skip' | 'end').
+   */
+  coach(c) {
+    const el = this.$('.coach');
+    if (!c) { el.hidden = true; delete el.dataset.key; return; }
+    el.hidden = false;
+    if (el.classList.contains('ok') !== !!c.ok) { el.classList.toggle('ok', !!c.ok); this.#coachSize = null; }
+    el.classList.toggle('finish', c.kind === 'finish');
+    // Drawn again only when the words change ("Done" is a class), so it doesn't flicker.
+    const key = JSON.stringify({ ...c, ok: false });
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    this.#coachSize = null;
+    const L = c.labels ?? {};
+    const dots = Array.from({ length: c.total ?? 0 }, (_, i) => `<i class="${i + 1 === c.n ? 'on' : i + 1 < c.n ? 'past' : ''}"></i>`).join('');
+    el.innerHTML = c.kind === 'finish'
+      ? `<div class="coach-done"><span class="coach-tick" aria-hidden="true">✓</span><div><h3>${esc(c.title)}</h3><p>${esc(c.body)}</p></div></div>`
+      : `<i class="coach-arrow" aria-hidden="true"></i>
+        <button type="button" class="coach-x" data-coach="end" aria-label="${esc(L.close)}">×</button>
+        <div class="coach-meta"><span>${esc(c.chapter)}</span><span>${esc(c.step)}</span></div>
+        <h3>${esc(c.title)}</h3>
+        <p class="${c.closeFirst ? 'coach-close' : ''}">${esc(c.body)}</p>
+        <div class="coach-ok"><span aria-hidden="true">✓</span> ${esc(L.done)}</div>
+        <div class="coach-foot">
+          <span class="coach-dots" aria-hidden="true">${dots}</span>
+          ${c.canBack ? `<button type="button" class="coach-back" data-coach="back">${esc(L.back)}</button>` : ''}
+          <button type="button" class="coach-next" data-coach="skip">${esc(L.next)}</button>
+        </div>`;
+  }
+
+  /**
+   * Where the walkthrough's pop-up goes, every frame: beside the option it's about (anchor: its box
+   * on the page, { x, y, w, h } px), with an arrow pointing at it. With the kiosk (kiosk: its
+   * screen's box) it goes just outside the kiosk's screen, level with the option, so it never covers
+   * the Grid; on the side it's already on while there's room there (it doesn't hop from side to side
+   * as the option moves about the screen), the right one first. Without the kiosk, or no room beside
+   * it: first on the side away from the middle (the kiosk's, else the page's), else the other side,
+   * below, or above: never
+   * over the option. With no anchor (the finish, a narrow window) it goes back to the page's bottom
+   * left corner. Writes only when its place changes.
+   */
+  coachAt(anchor, kiosk = null) {
+    const el = this.$('.coach');
+    if (el.hidden) return;
+    const pop = !!anchor && !el.classList.contains('finish') && innerWidth >= 720;
+    if (el.classList.contains('pop') !== pop) {
+      el.classList.toggle('pop', pop);
+      this.#coachSize = null;
+      delete el.dataset.pos;
+      if (!pop) { el.style.left = el.style.top = ''; delete el.dataset.side; return; }
+      el.style.transition = 'none';   // where it first shows: no gliding in from the corner
+    }
+    if (!pop) return;
+    const s = (this.#coachSize ??= { w: el.offsetWidth, h: el.offsetHeight });
+    const M = 8, G = 18;   // from the window's edges; from the option (room for the arrow)
+    const W = innerWidth, H = innerHeight;
+    const cx = anchor.x + anchor.w / 2, cy = anchor.y + anchor.h / 2;
+    const outer = cx < (kiosk ? kiosk.x + kiosk.w / 2 : W / 2) ? 'left' : 'right';
+    const fits = {
+      left: anchor.x - G - s.w >= M,
+      right: anchor.x + anchor.w + G + s.w <= W - M,
+      bottom: anchor.y + anchor.h + G + s.h <= H - M,
+      top: anchor.y - G - s.h >= M,
+    };
+    const room = kiosk && { right: kiosk.x + kiosk.w + G + s.w <= W - M, left: kiosk.x - G - s.w >= M };
+    const was = el.dataset.side;
+    const beside = room && ((was === 'left' || was === 'right') && room[was] ? was : room.right ? 'right' : room.left ? 'left' : null);
+    const side = beside ?? [outer, outer === 'left' ? 'right' : 'left', 'bottom', 'top'].find((k) => fits[k]) ?? outer;
+    const across = side === 'left' || side === 'right';
+    let x = beside ? (side === 'left' ? kiosk.x - G - s.w : kiosk.x + kiosk.w + G)
+      : across ? (side === 'left' ? anchor.x - G - s.w : anchor.x + anchor.w + G) : cx - s.w / 2;
+    let y = across ? cy - s.h / 2 : side === 'top' ? anchor.y - G - s.h : anchor.y + anchor.h + G;
+    x = clamp(x, M, W - M - s.w);
+    y = clamp(y, M, H - M - s.h);
+    // Clear of "Back to the room" (bottom right) when it would sit on it.
+    const skip = this.$('.skip');
+    const b = skip.hidden ? null : skip.getBoundingClientRect();
+    if (b && x < b.right && x + s.w > b.left && y + s.h > b.top - M) y = Math.max(M, b.top - M - s.h);
+    // The arrow, on the edge facing the option, at the option's middle (kept off the corners).
+    const along = across ? clamp(cy - y, 18, s.h - 18) : clamp(cx - x, 18, s.w - 18);
+    const pos = `${Math.round(x)},${Math.round(y)},${side},${Math.round(along)}`;
+    if (el.dataset.pos === pos) return;
+    el.dataset.pos = pos;
+    if (el.dataset.side !== side) el.dataset.side = side;
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    el.style.setProperty('--along', `${Math.round(along)}px`);
+    if (el.style.transition) { void el.offsetWidth; el.style.transition = ''; }
+  }
+  #coachSize = null;
+
+  /** One more part of the help dialog for the zone (how to use what's in it), or null. */
+  helpSection(sec) {
+    const el = this.$('.help-extra');
+    el.hidden = !sec;
+    if (!sec) return;
+    el.querySelector('h4').textContent = sec.title;
+    el.querySelector('ul').innerHTML = sec.items.map((t) => `<li>${esc(t)}</li>`).join('');
   }
 
   /** A one-off hint about looking and travelling, shown for a few seconds. */

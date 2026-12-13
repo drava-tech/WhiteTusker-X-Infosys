@@ -4,7 +4,7 @@ import { WallDisplay } from '../cms/WallDisplay.js';
 import { contentKey, loadState, openChannel, resolveContent } from '../cms/shared/state.js';
 import { setBoard, syncBoards } from '../cms/shared/render.js';
 import { loadPush, openPushChannel, resolvePush } from '../cms/push/state.js';
-import { setPushState } from '../cms/push/board.js';
+import { setPushLook, setPushState } from '../cms/push/board.js';
 import { SCREENS } from '../cms/shared/seed.js';
 import { EmptyZone } from './EmptyZone.js';
 import { ROOM as FOUR, buildRoom as buildFourScreenRoom } from '../cms/room.js';
@@ -130,6 +130,7 @@ export class ScreensZone extends EmptyZone {
     this.state = loadState();
     this.push = loadPush();
     setPushState(this.push);
+    setPushLook({ line: 2 });   // the canvas's grid lines, thick enough to read across the room
     this.source = {};        // screen id → 'ems' | 'push': which one it shows
     this.keys = { ems: {}, push: {} };   // screen id → what each last gave it
     this.channel = openChannel((msg) => {

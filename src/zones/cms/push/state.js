@@ -54,19 +54,26 @@ export const zoneOf = (entry) => entry.split('#')[1];
 // How content slides onto a screen pushed from each edge (Push's "enter").
 export const ENTER = { top: 'up', left: 'left', right: 'right' };
 
-// Push's screen layouts: each part shows its own media.
+// Push's screen layouts: each part shows its own media. In the order Windows 11's snap layouts
+// show theirs (push/snap.js draws them that way), after Full screen.
 export const LAYOUTS = {
   single: { id: 'single', label: 'Full screen', columns: '1fr', rows: '1fr', zones: [{ id: 'main', label: 'Full', area: '1 / 1 / 2 / 2' }] },
   'split-2-eq': { id: 'split-2-eq', label: 'Two equal', columns: '1fr 1fr', rows: '1fr', zones: [
     { id: 'left', label: 'Left', area: '1 / 1 / 2 / 2' }, { id: 'right', label: 'Right', area: '1 / 2 / 2 / 3' }] },
   'split-2-wide': { id: 'split-2-wide', label: 'Wide + narrow', columns: '65fr 35fr', rows: '1fr', zones: [
     { id: 'main', label: 'Wide', area: '1 / 1 / 2 / 2' }, { id: 'side', label: 'Narrow', area: '1 / 2 / 2 / 3' }] },
+  'split-3-eq': { id: 'split-3-eq', label: 'Three columns', columns: '1fr 1fr 1fr', rows: '1fr', zones: [
+    { id: 'left', label: 'Left', area: '1 / 1 / 2 / 2' }, { id: 'middle', label: 'Middle', area: '1 / 2 / 2 / 3' },
+    { id: 'right', label: 'Right', area: '1 / 3 / 2 / 4' }] },
   'split-3-tall': { id: 'split-3-tall', label: 'One + two stacked', columns: '1fr 1fr', rows: '1fr 1fr', zones: [
     { id: 'left', label: 'Left', area: '1 / 1 / 3 / 2' }, { id: 'right-top', label: 'Top right', area: '1 / 2 / 2 / 3' },
     { id: 'right-bottom', label: 'Bottom right', area: '2 / 2 / 3 / 3' }] },
   'grid-4': { id: 'grid-4', label: 'Four grid', columns: '1fr 1fr', rows: '1fr 1fr', zones: [
     { id: 'top-left', label: '1', area: '1 / 1 / 2 / 2' }, { id: 'top-right', label: '2', area: '1 / 2 / 2 / 3' },
     { id: 'bottom-left', label: '3', area: '2 / 1 / 3 / 2' }, { id: 'bottom-right', label: '4', area: '2 / 2 / 3 / 3' }] },
+  'split-3-mid': { id: 'split-3-mid', label: 'Narrow, wide, narrow', columns: '1fr 2fr 1fr', rows: '1fr', zones: [
+    { id: 'left', label: 'Left', area: '1 / 1 / 2 / 2' }, { id: 'middle', label: 'Middle', area: '1 / 2 / 2 / 3' },
+    { id: 'right', label: 'Right', area: '1 / 3 / 2 / 4' }] },
 };
 export const layoutOf = (id) => LAYOUTS[id] ?? LAYOUTS.single;
 
@@ -76,14 +83,26 @@ export const PAIR_MS = 10 * 60e3;
 
 // The media Push can show (images, video, PDF, XLSX/CSV, PPTX, DOCX, links).
 const PUSHABLE = ['image', 'video', 'document', 'sheet', 'presentation', 'word', 'link'];
+// The files the kiosk's Media starts with: a short list a visitor can take in at a glance (the
+// rest of seed.js's media stays for the Nex). Uploads, snapshots and PDFs add to it.
+export const GRID_MEDIA = ['media-grid-intro', 'media-nex-intro', 'media-film', 'media-bial-live-action-02', 'media-ca-ng-a-02', 'media-zensar-2', 'media-boeing-2'];
+const VERSION = 7;   // 7: Media cut to GRID_MEDIA; 6: the drava Grid (saved canvases, notes and whiteboards)
 export const MAILBOX = 'push@thewhitetusker.com';
 
 export const USER = { name: 'Experience Centre', email: 'guest@thewhitetusker.com', role: 'ADMIN', accountCode: 'ACC-7K2Q9F', workspace: { code: 'WS-4XH8P2', name: 'White Tusker', plan: 'active' } };
 
-// A card the Grid keeps on the canvas alone (never pushed to a screen): a sticky note, or a whiteboard.
+// A card of the Grid's own, not media: a sticky note, or a whiteboard. A note stays on the canvas;
+// everything else, a whiteboard too, goes to any screen (pushable). A screen showing a whiteboard
+// keeps its card's id: boardId (the whole screen) or zoneBoards[part] (a part of a split screen).
 export const NOTE_COLOR = '#fde68a';
 export const BOARD_COLOR = '#1f4d36';
 export const isLocal = (it) => it?.kind === 'note' || it?.kind === 'board';
+export const pushable = (it) => !!it && it.kind !== 'note';
+/** The whiteboard a screen (or one part of it) shows, while its card is still on the canvas. */
+export function boardOf(state, s, zone = null) {
+  const id = zone ? s?.zoneBoards?.[zone] : s?.boardId;
+  return id ? state.items.find((i) => i.id === id && i.kind === 'board') ?? null : null;
+}
 
 /** A card of media at x, y (canvas units), w wide, the picture 16:9. */
 const card = (id, mediaId, x, y, w = 600) => ({ id, mediaId, x, y, w, h: Math.round((w * 9) / 16), liveOn: null });
@@ -92,11 +111,11 @@ const card = (id, mediaId, x, y, w = 600) => ({ id, mediaId, x, y, w, h: Math.ro
 function seedCanvases(now) {
   return [
     { id: 'cv-walkthrough', name: 'Infosys walkthrough', updatedAt: now, locked: false, ink: [], items: [
-      card('cv1-a', 'media-boeing', -900, -460), card('cv1-b', 'media-zensar-2', -260, -460), card('cv1-c', 'media-bial-live-action-02', 380, -460, 520),
-      card('cv1-d', 'media-ca-nose-01', -900, 0), card('cv1-e', 'media-npcc-mumbai-01', -260, 0), card('cv1-f', 'media-film', 380, 0, 520),
+      card('cv1-a', 'media-boeing-2', -900, -460), card('cv1-b', 'media-zensar-2', -260, -460), card('cv1-c', 'media-bial-live-action-02', 380, -460, 520),
+      card('cv1-d', 'media-ca-ng-a-02', -900, 0), card('cv1-f', 'media-film', -260, 0, 600),
     ] },
     { id: 'cv-review', name: 'Project review', updatedAt: now, locked: true, ink: [], items: [
-      card('cv2-a', 'media-tbz-01', -760, -300, 700), card('cv2-b', 'media-nappa-dori-01', 60, -300, 700),
+      card('cv2-a', 'media-ca-ng-a-02', -760, -300, 700), card('cv2-b', 'media-zensar-2', 60, -300, 700),
       { id: 'cv2-n', kind: 'note', text: 'Lighting: warmer in the lounge.\nShare the render with the client.', color: NOTE_COLOR, x: -760, y: 160, w: 360, h: 220 },
     ] },
   ];
@@ -105,16 +124,16 @@ function seedCanvases(now) {
 export function seedPush() {
   const now = new Date().toISOString();
   return {
-    version: 6,
+    version: VERSION,
     screens: SCREENS.map((s) => ({ ...s, paired: true, pairedAt: now, layout: 'single', mediaId: null, zoneMedia: {}, blanked: false, muted: true, enter: 'up', createdAt: now })),
     slots: structuredClone(ZONE_EDGES.cms),
     links: [],                       // sets of screen ids: a push to one shows on all
     groups: ZONES.map((z) => ({ id: `grp-${z.id}`, name: z.id === 'cms' ? 'Zone 02 screens' : `${z.title}`, zone: z.id, layout: structuredClone(ZONE_EDGES[z.id]) })),
-    media: MEDIA.filter((m) => PUSHABLE.includes(m.type)).map((m) => ({ ...m })),
+    media: GRID_MEDIA.map((id) => MEDIA.find((m) => m.id === id)).filter((m) => m && PUSHABLE.includes(m.type)).map((m) => ({ ...m })),
     items: [],                       // canvas cards: { id, mediaId, x, y, w, h, liveOn }, or a note / whiteboard ({ kind, ... })
     ink: { canvas: [], cards: {} },  // pen notes: on the canvas (canvas units), on a card (0..1 of its picture)
     share: [],                       // screens showing the canvas itself
-    shareView: { cx: 0, cy: 0, w: 1920, h: 1080 },   // the part of the canvas they show
+    shareView: { cx: 0, cy: 0, w: 1920, h: 1080, s: 1 },   // the part of the canvas they show; s: the console's zoom
     pairing: null,                   // { code, screenId, expiresAt }
     imports: [],                     // email loads: { at, subject, added }
     view: null,
@@ -123,23 +142,26 @@ export function seedPush() {
   };
 }
 
+/** What a screen shows when nothing has been put on it: the seed's. */
+const BLANK_SCREEN = { layout: 'single', mediaId: null, zoneMedia: {}, blanked: false };
+
 export function loadPush() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved?.version === 6) {   // 6: the drava Grid (saved canvases, notes and whiteboards); 5 had Push's cards with title bars
+    if (saved?.version === VERSION) {   // an older one starts again from the seed
       const seed = seedPush();
-      const media = [...(saved.media ?? []).filter((m) => !m.url.startsWith('blob:') && !RETIRED_MEDIA.includes(m.id))];
+      // A built-in file's address comes from the seed, so one that moves (the films did) is followed.
+      const media = (saved.media ?? []).filter((m) => !m.url.startsWith('blob:') && !RETIRED_MEDIA.includes(m.id))
+        .map((m) => { const s = MEDIA.find((x) => x.id === m.id); return s ? { ...m, url: s.url } : m; });
       for (const m of seed.media) if (!media.some((x) => x.id === m.id) && !(saved.deletedMedia ?? []).includes(m.id)) media.push(m);
-      const has = (id) => media.some((m) => m.id === id);
+      // For the pages that follow the Grid (the room, display pages): what it saved, with the screens
+      // and the canvas empty, as every visit starts (the Grid page itself starts from the seed and
+      // sends it: main.js). The library, the saved canvases and the screen setup come as saved.
       const screens = [
         ...seed.screens.map((s) => ({ ...s, ...(saved.screens?.find((x) => x.id === s.id) ?? {}), zone: s.zone })),   // the zone is the seed's
         // Screens added here (no zone) stay; a zone's screens all come from the seed, so one it no longer has goes.
         ...(saved.screens ?? []).filter((s) => !seed.screens.some((x) => x.id === s.id) && !s.zone),
-      ].map((s) => ({
-        ...s,
-        mediaId: s.mediaId && has(s.mediaId) ? s.mediaId : null,
-        zoneMedia: Object.fromEntries(Object.entries(s.zoneMedia ?? {}).filter(([, id]) => has(id))),
-      }));
+      ].map((s) => ({ ...s, ...BLANK_SCREEN }));
       // Anything pointing at a screen that is gone lets go of it.
       const live = (id) => screens.some((s) => s.id === id);
       const keepIds = (list) => list.filter((id) => live(baseId(id)));
@@ -151,8 +173,10 @@ export function loadPush() {
       return {
         ...seed, ...saved, media, screens, groups, slots,
         links: (saved.links ?? []).map(keepIds).filter((l) => l.length > 1),
-        share: keepIds(saved.share ?? []),
-        items: (saved.items ?? []).filter((i) => isLocal(i) || has(i.mediaId)).map((i) => (i.liveOn && !live(i.liveOn) ? { ...i, liveOn: null } : i)),
+        share: [],                       // no screen showing the canvas either
+        // A new, empty canvas at its home view: no cards, notes, whiteboards or pen, none of the
+        // saved canvases open (each keeps what it had: only the open one follows the canvas).
+        items: seed.items, ink: seed.ink, view: seed.view, shareView: seed.shareView, openCanvas: null,
       };
     }
   } catch { /* storage blocked or corrupt: start fresh */ }
@@ -169,13 +193,20 @@ export function clearPush() {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
 }
 
-/** The card on the canvas that put this media on this screen, if it has pen notes. */
-const inkedCard = (state, id, mediaId) => state.items.find((i) => i.liveOn === id && i.mediaId === mediaId && state.ink.cards[i.id]?.length);
+/**
+ * The card on the canvas with pen notes that this screen's media came from: the one that put it on
+ * this screen; else, once that card has gone on to another screen (a card is live on one at a
+ * time), the only card of that media with notes, so every screen showing it shows the same notes.
+ */
+const inkedCard = (state, id, mediaId) => {
+  const inked = state.items.filter((i) => i.mediaId === mediaId && state.ink.cards[i.id]?.length);
+  return inked.find((i) => i.liveOn === id) ?? (inked.length === 1 ? inked[0] : null);
+};
 
 /**
  * What a screen shows, as the renderers want it (../shared/render.js, WallDisplay, the display
- * page). A plain image or video is a texture; a shared canvas, a split screen or a picture with
- * pen notes is drawn (push-* kinds, board.js).
+ * page). A plain image or video is a texture; a shared canvas, a split screen, a whiteboard
+ * (push-card) or a picture with pen notes is drawn (push-* kinds, board.js).
  */
 export function resolvePush(state, id) {
   const s = state.screens.find((x) => x.id === id);
@@ -183,6 +214,8 @@ export function resolvePush(state, id) {
   if (s.blanked) return { kind: 'blank', screenId: id };
   if (state.share.includes(id)) return { kind: 'push-board', screenId: id };
   if (s.layout && s.layout !== 'single') return { kind: 'push-split', screenId: `${id}:${s.layout}` };
+  const board = boardOf(state, s);
+  if (board) return { kind: 'push-card', screenId: `${id}:${board.id}` };
   const m = s.mediaId && state.media.find((x) => x.id === s.mediaId);
   if (!m) return { kind: 'idle', screenId: id };
   const card = inkedCard(state, id, m.id);

@@ -1,11 +1,11 @@
 import '@fontsource-variable/inter';
 import * as THREE from 'three';
-import { buildBakedRoom } from './core/bakedRoom.js';
+import { buildBakedRoom, squareDisc } from './core/bakedRoom.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 import { PERSON_HEIGHT, TABLET, buildPresenter } from './core/presenter.js';
 import { WallDisplay } from './zones/cms/WallDisplay.js';
 import { WALLS as GRID_WALLS, loadPush, openPushChannel, resolvePush } from './zones/cms/push/state.js';
-import { setPushState } from './zones/cms/push/board.js';
+import { setPushLook, setPushState } from './zones/cms/push/board.js';
 import { RoomDevices } from './zones/cms/RoomDevices.js';
 import { loadState, openChannel } from './zones/cms/shared/state.js';
 import { url } from './util/base.js';
@@ -67,9 +67,11 @@ document.body.prepend(renderer.domElement);
 // Dynamic resolution, as the zones' engine does (core/Engine.js): the pixel ratio steps down while
 // frames run slow (under ~45 fps) and back up with headroom, never past MAX_PIXELS a frame. Motion
 // stays smooth; only sharpness gives.
-const RES = { maxPixels: 4.2e6, min: 0.7, slow: 1 / 45, fast: 1 / 57 };
+// Kept light (this page also runs the live Grid on the tablet): at most 1.5× and 3 MP a frame, and it
+// steps down as soon as frames fall under ~50 fps.
+const RES = { maxPixels: 3e6, cap: 1.5, min: 0.7, slow: 1 / 50, fast: 1 / 57 };
 const res = { ratio: 1, ceiling: Infinity, avg: 1 / 60, wait: 2 };
-const maxRatio = () => Math.max(RES.min, Math.min(window.devicePixelRatio || 1, 1.75, Math.sqrt(RES.maxPixels / (innerWidth * innerHeight)), res.ceiling));
+const maxRatio = () => Math.max(RES.min, Math.min(window.devicePixelRatio || 1, RES.cap, Math.sqrt(RES.maxPixels / (innerWidth * innerHeight)), res.ceiling));
 function setRatio(r) { res.ratio = r; renderer.setPixelRatio(r); }
 function adapt(dt) {
   if (dt > 0.25) return;                       // a stall or a background tab, not the GPU's pace
@@ -96,6 +98,7 @@ const room = buildBakedRoom(scene, {
   engine: { renderer, quality: 'low' }, url: URL, name: 'grid-room',
   box: [new THREE.Vector3(ROOM.minX - 0.15, 0, ROOM.minZ - 0.15), new THREE.Vector3(ROOM.maxX + 0.15, 4.387, ROOM.maxZ + 0.15)],
   probe: { x: 0, z: 0.8 }, entry: ENTRY,
+  prepare: squareDisc,   // the stretch fabric square, not round (before the reflections are captured)
 });
 
 const presenter = buildPresenter();
@@ -115,18 +118,34 @@ const cssScene = new THREE.Scene();
 const tabletFrame = document.createElement('iframe');
 tabletFrame.title = 'Drava Grid';
 tabletFrame.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write';
+// Down in the hands it's moved in 3D every frame the person walks or turns: no rounded corners (the
+// tablet's screen in the canvas already shapes it; a rounded clip would be masked afresh every frame)
+// and its own layer (will-change), so it's moved as it is rather than painted again at every new size.
+// Lifted, it gets its corners back and loses the layer hint, so the flat page is drawn sharp (setTablet).
+const DOWN_STYLE = { borderRadius: '0', willChange: 'transform' };
+const UP_STYLE = { borderRadius: '14px', willChange: 'auto' };
 Object.assign(tabletFrame.style, {
-  width: `${TABLET_VIEW[0]}px`, height: `${TABLET_VIEW[1]}px`, border: '0', borderRadius: '14px',
-  background: '#0a0c0f', backfaceVisibility: 'hidden',
+  width: `${TABLET_VIEW[0]}px`, height: `${TABLET_VIEW[1]}px`, border: '0',
+  background: '#0a0c0f', backfaceVisibility: 'hidden', ...DOWN_STYLE,
 });
 const tabletPage = new CSS3DObject(tabletFrame);
 tabletFrame.style.pointerEvents = 'none';   // CSS3DObject sets 'auto': down, the room takes the clicks
 cssScene.add(tabletPage);
 presenter.screen.material = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, transparent: true, blending: THREE.NoBlending });
 const pageScale = new THREE.Vector3();
-/** The page onto the tablet's screen, as it is now, and the CSS layer drawn. */
+const pageView = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), shown: true };
+/**
+ * The page onto the tablet's screen, as it is now, and the CSS layer drawn. Out of view (looking up, or
+ * past it in first person) the page is hidden and the layer isn't drawn at all; the Grid keeps running,
+ * so the walls stay in step. Call after the frame is rendered (the matrices are current then).
+ */
 function drawTabletPage() {
   presenter.screen.updateWorldMatrix(true, false);
+  pageView.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  pageView.frustum.setFromProjectionMatrix(pageView.m);
+  const inView = pageView.frustum.intersectsObject(presenter.screen);
+  if (inView !== pageView.shown) { pageView.shown = inView; tabletFrame.style.visibility = inView ? '' : 'hidden'; }
+  if (!inView) return;
   presenter.screen.matrixWorld.decompose(tabletPage.position, tabletPage.quaternion, pageScale);
   tabletPage.scale.setScalar(TABLET.screenW / TABLET_VIEW[0]);
   css.render(cssScene, camera);
@@ -210,6 +229,7 @@ openChannel((msg) => {
 // every change; hello and a heartbeat so the Grid shows the room's screens online.
 let grid = loadPush();
 setPushState(grid);
+setPushLook({ line: 2 });   // the canvas's grid lines, thick enough to read across the room
 let showSizes = false;   // empty screens show the Grid's idle screen, as in the zone
 function showGrid(slide = true) {
   for (const [id, w] of Object.entries(walls)) {
@@ -499,6 +519,9 @@ function setTablet(on) {
     [view.style.perspective, cam.style.transform, tabletFrame.style.transform] = saved;
     saved = null;
   }
+  // Lifted: rounded and drawn sharp, and shown even if it was out of view in the hands.
+  Object.assign(tabletFrame.style, on ? UP_STYLE : DOWN_STYLE);
+  if (on) { pageView.shown = true; tabletFrame.style.visibility = ''; }
   tabletEl.classList.toggle('open', on);
   fitTablet();
   css.domElement.classList.toggle('up', on);

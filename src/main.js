@@ -1,3 +1,4 @@
+import '@fontsource/unbounded/300.css';   // the Grid walkthrough's pop-up headings (Hud.coach)
 import '@fontsource/unbounded/500.css';
 import '@fontsource/unbounded/700.css';
 import '@fontsource/instrument-sans/400.css';

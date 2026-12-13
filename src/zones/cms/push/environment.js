@@ -1,8 +1,8 @@
-// The Grid's Environment section (in the Library, beside Media and Screens): the room's lights,
+// The Grid's Environment (the canvas's bottom right opens it, in a sheet: envsheet.js): the room's lights,
 // as the Nex's Environment page has them (app/pages/environment.js, Lighting) and nothing else.
-// Down the strip, each light group: reachable or not, on/off, Identify, a dimmer, warm white or
-// colour (the swatches, a custom colour), and its separate drivers when it has several. Down the
-// right, the whole-room modes (Pre-entry, Entry, Meeting, Presentation): tap one to set it, the
+// Down the list, each light group: reachable or not, on/off, Identify, a dimmer, warm white or
+// colour (the swatches, a custom colour), and its separate drivers when it has several. Below
+// them, the whole-room modes (Pre-entry, Entry, Meeting, Presentation): tap one to set it, the
 // pencil to change what it sets. At the top, every light on or off.
 //
 // The lights are the Nex's: its state (shared/state.js, environment) on its channel, so the room
@@ -19,7 +19,7 @@ const ids = (s) => String(s ?? '').split(',').filter(Boolean);
 const COLOR_EVERY_MS = 32;   // a custom colour being picked goes to the lights at most this often
 
 /**
- * render(): draw the Library again. Returns what the Library needs: actions() and content()
+ * render(): draw the sheet again. Returns what the sheet needs: actions() and content()
  * (its HTML), and click(e) / input(e) / change(e), each true when it was one of its own.
  */
 export function initEnvironment(app, render) {

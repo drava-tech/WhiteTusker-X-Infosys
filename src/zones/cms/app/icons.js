@@ -11,6 +11,7 @@ import {
   SquarePen, SquareTerminal, Sun, Thermometer, ToggleLeft, ToggleRight, Trash2, TriangleAlert, Undo2, Unlink, Unplug, Upload,
   UserCog, Users, Video, Volume2, VolumeX, X,
   CircleHelp, Crop, FileDown, FolderOpen, GripVertical, Images, ListFilter, MoveDiagonal2, PenLine, Scan, ScanQrCode, Settings, StickyNote, Unlink2, UserPlus,
+  Hand, HandGrab, Pointer, QrCode,
 } from 'lucide';
 
 export const ICONS = {
@@ -23,4 +24,5 @@ export const ICONS = {
   SquarePen, SquareTerminal, Sun, Thermometer, ToggleLeft, ToggleRight, Trash2, TriangleAlert, Undo2, Unlink, Unplug, Upload,
   UserCog, Users, Video, Volume2, VolumeX, X,
   CircleHelp, Crop, FileDown, FolderOpen, GripVertical, Images, ListFilter, MoveDiagonal2, PenLine, Scan, ScanQrCode, Settings, StickyNote, Unlink2, UserPlus,
+  Hand, HandGrab, Pointer, QrCode,
 };

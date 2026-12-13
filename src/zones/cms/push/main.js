@@ -7,9 +7,11 @@
 // The console, as in the Grid:
 //  - the top bar (chrome.js): the logo, the canvas open now, the server, Help, Settings, the account
 //  - a canvas you pan and zoom (canvas.js), with the screens docked on its Top, Left and Right edges
-//    (edges.js), the pen top left, the side rails (Open, Duplicate, the apps, Whiteboard, Note),
-//    Share and the canvas key top right, Save as PDF bottom left, the navigator bottom right
-//  - the Library along the foot (library.js): Media and Screens.
+//    (edges.js; an edge shows while it holds a screen), the pen top left, the side rails (Open,
+//    Whiteboard, Note, Scan to send files, the apps), Screens, Cast, Invite and the canvas key top
+//    right, Save as PDF bottom left, Environment (envsheet.js) and Home bottom right
+//  - the Library along the foot (library.js): Media
+//  - the walkthrough over it all (guide.js), from Help.
 // A card goes to a screen when you drop it there, throw it toward the screen, or use Send to.
 // Hold the canvas itself and throw it to share the whole canvas with a screen.
 // This file holds the state, every action, the dialogs the parts share, and the shell.
@@ -18,33 +20,40 @@ import '@fontsource-variable/inter';
 import '../app/cms.css';
 import '../app/pages.css';
 import './push.css';
-import './board.js';
+import { setPushState } from './board.js';
 
 import { EMAIL_MEDIA, MEDIA } from '../shared/seed.js';
 import { dropdown, esc, h, icon, modal } from '../app/ui.js';
 import {
-  BOARD_COLOR, CODE_CHARS, EDGES, ENTER, LAYOUTS, MAX_ON_EDGE, NOTE_COLOR, PAIR_MS, USER, ZONES, baseId, clearPush, isLocal, layoutOf,
-  loadPush, newScreenId, openPushChannel, part, savePush, seedPush,
+  BOARD_COLOR, CODE_CHARS, EDGES, ENTER, LAYOUTS, MAX_ON_EDGE, NOTE_COLOR, PAIR_MS, SCREENS, USER, ZONES, baseId, boardOf, clearPush, isLocal, layoutOf,
+  newScreenId, openPushChannel, part, savePush, seedPush,
 } from './state.js';
 import { initBar } from './chrome.js';
 import { initCanvas } from './canvas.js';
 import { initEdges } from './edges.js';
 import { initLibrary } from './library.js';
+import { initEnvSheet } from './envsheet.js';
+import { initGuide } from './guide.js';
 
 const CARD_W = 600;              // a new card: 600 wide, the picture 16:9 (canvas units)
 const UPLOAD_MS = 1400;          // how long a simulated upload takes
 const THEME_KEY = 'theme';
 const SETTINGS_KEY = 'grid-settings';
-const SETTINGS = { frame: true, passivePen: false, pens: true, palm: true, hands: false, trayMail: true, trayOnedrive: true, trayGoogle: false };
-const UI = () => ({ section: 'media', mode: 'select', color: '#e11d48', size: 4, eraser: 24, shape: 'free', target: 'canvas', pushTarget: null });
+const SETTINGS = { frame: true, passivePen: false, pens: true, palm: true, hands: false, trayMail: true, trayOnedrive: true, trayGoogle: true };
+const UI = () => ({ section: 'media', mode: 'select', color: '#e11d48', size: 2, eraser: 24, shape: 'free', target: 'canvas', pushTarget: null });
 
 /* ---------------------------------------------------------------- state */
 
-let state = loadPush();
+// Every visit starts from the beginning, as the walkthrough does (guide.js): the seed's library,
+// screens and saved canvases, an empty canvas, nothing pushed. Saved straight away and sent to every
+// page following the Grid (the room, display pages, another Grid tab), so they start again with it.
+let state = seedPush();
+savePush(state);
 const me = `grid-${Math.random().toString(36).slice(2, 10)}`;
 const lastSeen = new Map();
 let onlineIds = new Set();
 const listeners = new Set();
+const eventFns = new Set();                 // app.onEvent: what was done (the walkthrough waits on these)
 const history = { undo: [], redo: [] };   // pen steps: { target, add | remove, at }
 
 const channel = openPushChannel((msg) => {
@@ -72,12 +81,29 @@ function refreshOnline() {
 }
 setInterval(refreshOnline, 2000);
 
+// Writing the whole state to the browser's storage is slow and holds up the page, so it's written
+// once things settle (SAVE_MS after the last change) and when the page goes, not on every change.
+// The screens don't wait for it: they get every change over the channel at once, and a page that
+// opens in between says hello and is sent the state.
+const SAVE_MS = 300;
+let saveTimer = 0;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, SAVE_MS);
+}
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  savePush(state);
+}
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+
 /** Save and tell the screens, without drawing again (a card being dragged, the canvas panned). */
 function sync() {
   // A saved canvas keeps itself up to date, as the Grid's do.
   const open = state.canvases.find((c) => c.id === state.openCanvas);
   if (open) Object.assign(open, { items: structuredClone(state.items), ink: structuredClone(state.ink), updatedAt: new Date().toISOString() });
-  savePush(state);
+  saveSoon();
   channel.post({ type: 'state', state, from: me });
 }
 /** Save, tell the screens, draw again. event: a word for the room ({ name, ids }). */
@@ -85,8 +111,13 @@ function commit(event = null) {
   sync();
   if (event) channel.post({ type: 'event', ...event });
   render();
+  if (event) signal(event);
 }
 const emit = () => { for (const fn of listeners) fn(); };
+/** Something done here, for the walkthrough only (nothing goes to the room): { name, ... }. */
+function signal(event) {
+  for (const fn of eventFns) { try { fn(event); } catch (err) { console.error(err); } }
+}
 
 const uid = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const screen = (id) => state.screens.find((s) => s.id === id);
@@ -94,10 +125,16 @@ const media = (id) => state.media.find((m) => m.id === id);
 /** The edge a screen (or one of its parts) is on, or null. */
 const edgeOf = (id) => EDGES.find((e) => state.slots[e].some((x) => x && baseId(x) === id)) ?? null;
 const linkedWith = (id) => state.links.find((l) => l.includes(id))?.filter((x) => x !== id) ?? [];
-const status = (s) => (!s.paired ? { dot: 'none', text: 'Not paired' } : onlineIds.has(s.id) ? { dot: 'ok', text: 'Online' } : { dot: 'off', text: 'Offline' });
+// The room's own screens (the three walls, the floors') come connected: online from the start,
+// even on /push/ with no room sending heartbeats. A screen added here is online while its display is.
+const SEEDED = new Set(SCREENS.map((s) => s.id));
+const connected = (id) => onlineIds.has(id) || (SEEDED.has(id) && !!screen(id)?.paired);
+const status = (s) => (!s.paired ? { dot: 'none', text: 'Not paired' } : connected(s.id) ? { dot: 'ok', text: 'Online' } : { dot: 'off', text: 'Offline' });
 const zoneMeta = (s) => ZONES.find((z) => z.id === s?.zone) ?? null;
 /** A screen's name, with its zone when it isn't the Nex wall's own room ("Bay 1 · Zone 04"). */
 const label = (s) => { const z = zoneMeta(s); return z && z.id !== 'cms' ? `${s.name} · ${z.name}` : s?.name ?? ''; };
+/** A screen's name with the part of it, for a split screen: "Centre wall · Right". */
+const where = (s, zoneId) => { const z = s.layout !== 'single' && layoutOf(s.layout).zones.find((x) => x.id === zoneId); return z ? `${label(s)} · ${z.label}` : label(s); };
 /** The zone whose screens fill the edges, if one does. */
 function zoneOnEdges() {
   const ids = [...new Set(EDGES.flatMap((e) => state.slots[e]).filter(Boolean).map(baseId))];
@@ -187,23 +224,55 @@ const fromSaved = (c) => ({
   ink: c.ink?.canvas ? structuredClone(c.ink) : blankInk(),
 });
 
+/** A copy of o without key k. */
+const omit = (o, k) => { const c = { ...o }; delete c[k]; return c; };
+
+/**
+ * A whiteboard on a screen (a part of it: zoneId), and on the screens linked with it: act.push for
+ * a whiteboard card. The screen keeps the card's id (boardId, or zoneBoards[part]) and draws the
+ * board as it is now (board.js), so what's written on it shows there stroke by stroke.
+ */
+function pushBoard(screenId, card, { zoneId = null, via = 'throw' } = {}) {
+  const s = screen(screenId);
+  if (!s) return;
+  if (state.share.includes(screenId)) { notify(`“${s.name}” is showing your canvas`, { tone: 'err', description: 'Stop sharing to send to it.' }); return; }
+  const linked = s.layout === 'single' && !zoneId ? linkedWith(screenId).filter((id) => !state.share.includes(id) && screen(id)?.layout === 'single') : [];
+  const ids = [screenId, ...linked];
+  for (const id of ids) {
+    const t = screen(id);
+    if (t.layout !== 'single') { const z = zoneId ?? zonesOf(t)[0].id; t.zoneBoards = { ...t.zoneBoards, [z]: card.id }; t.zoneMedia = omit(t.zoneMedia, z); }
+    else { t.boardId = card.id; t.mediaId = null; }
+    t.blanked = false;
+    t.enter = ENTER[edgeOf(id)] ?? 'up';
+  }
+  for (const it of state.items) if (ids.includes(it.liveOn)) it.liveOn = null;
+  card.liveOn = screenId;
+  commit({ name: 'push', ids, via, board: true });
+  const msg = `Showing the whiteboard on ${where(s, zoneId ?? zonesOf(s)[0].id)}${linked.length === 1 ? ' and 1 linked screen' : linked.length > 1 ? ` and ${linked.length} linked screens` : ''}`;
+  if (connected(screenId)) notify(msg);
+  else notify(`${msg}, but no display is connected`, { tone: 'warn', description: `It will appear when “${s.name}” comes back online.` });
+}
+
 const act = {
   /**
    * Show media on a screen (a part of it: zoneId), and on the screens linked with it. cardId:
    * the card it came from; keep: from the library, so it also goes on the canvas as a card.
+   * via: how it was sent (throw | drop | send | library), for the walkthrough.
    */
-  push(screenId, mediaId, { cardId = null, zoneId = null, keep = false } = {}) {
+  push(screenId, mediaId, { cardId = null, zoneId = null, keep = false, via = 'throw' } = {}) {
+    let card = cardId ? state.items.find((i) => i.id === cardId) : null;
+    // A whiteboard card (dragged, thrown or sent like any other) goes to the screen as a whiteboard.
+    if (card?.kind === 'board') { pushBoard(screenId, card, { zoneId, via }); return; }
     const s = screen(screenId), m = media(mediaId);
     if (!s || !m) return;
     if (state.share.includes(screenId)) { notify(`“${s.name}” is showing your canvas`, { tone: 'err', description: 'Stop sharing to send to it.' }); return; }
-    let card = cardId ? state.items.find((i) => i.id === cardId) : null;
     if (!card && keep) card = state.items.find((i) => i.mediaId === m.id) ?? addCard(m);
     const linked = s.layout === 'single' && !zoneId ? linkedWith(screenId).filter((id) => !state.share.includes(id) && screen(id)?.layout === 'single') : [];
     const ids = [screenId, ...linked];
     for (const id of ids) {
       const t = screen(id);
-      if (t.layout !== 'single') t.zoneMedia = { ...t.zoneMedia, [zoneId ?? zonesOf(t)[0].id]: m.id };
-      else t.mediaId = m.id;
+      if (t.layout !== 'single') { const z = zoneId ?? zonesOf(t)[0].id; t.zoneMedia = { ...t.zoneMedia, [z]: m.id }; t.zoneBoards = omit(t.zoneBoards, z); }
+      else { t.mediaId = m.id; t.boardId = null; }
       t.blanked = false;
       t.enter = ENTER[edgeOf(id)] ?? 'up';
     }
@@ -211,23 +280,29 @@ const act = {
     if (m.type === 'video') for (const x of state.screens) x.muted = x.id !== screenId;
     for (const it of state.items) if (ids.includes(it.liveOn)) it.liveOn = null;
     if (card) card.liveOn = screenId;
-    commit({ name: 'push', ids });
-    const msg = `Showing “${m.name}” on ${label(s)}${linked.length === 1 ? ' and 1 linked screen' : linked.length > 1 ? ` and ${linked.length} linked screens` : ''}`;
-    if (onlineIds.has(screenId)) notify(msg);
+    commit({ name: 'push', ids, via });
+    const msg = `Showing “${m.name}” on ${where(s, zoneId ?? zonesOf(s)[0].id)}${linked.length === 1 ? ' and 1 linked screen' : linked.length > 1 ? ` and ${linked.length} linked screens` : ''}`;
+    if (connected(screenId)) notify(msg);
     else notify(`${msg}, but no display is connected`, { tone: 'warn', description: `It will appear when “${s.name}” comes back online.` });
   },
-  /** A card off the canvas: the screens it is live on go back to idle. */
+  /** A card off the canvas: the screens it is live on go back to idle (every one showing it, for a whiteboard). */
   removeCard(id) {
     const it = state.items.find((i) => i.id === id);
     if (!it) return;
     const live = it.liveOn ? [it.liveOn, ...linkedWith(it.liveOn)] : [];
     for (const sid of live) {
       const s = screen(sid);
-      if (s?.mediaId === it.mediaId) s.mediaId = null;
+      if (it.mediaId && s?.mediaId === it.mediaId) s.mediaId = null;
+    }
+    const boards = it.kind === 'board' ? state.screens.filter((s) => s.boardId === it.id || Object.values(s.zoneBoards ?? {}).includes(it.id)) : [];
+    for (const s of boards) {
+      if (s.boardId === it.id) s.boardId = null;
+      s.zoneBoards = Object.fromEntries(Object.entries(s.zoneBoards ?? {}).filter(([, v]) => v !== it.id));
     }
     state.items = state.items.filter((i) => i !== it);
     delete state.ink.cards[id];
-    commit(live.length ? { name: 'clear', ids: live } : null);
+    const ids = [...new Set([...live, ...boards.map((s) => s.id)])];
+    commit(ids.length ? { name: 'clear', ids } : null);
   },
   /** On the canvas: a new card at x, y (canvas units), or the centre of the view. */
   addCard(mediaId, at = null) {
@@ -240,19 +315,33 @@ const act = {
     if (it) { app.canvas.centerOn(it.x + it.w / 2, it.y + it.h / 2); app.canvas.select(it.id); return; }
     act.addCard(mediaId);
   },
-  /** A sticky note or a whiteboard (the side rails), in the middle of the view. */
-  addLocal(kind) {
-    const c = app.canvas.centre();
-    const n = (state.items.length % 6) * 32;
+  /**
+   * A sticky note or a whiteboard (the side rails): centred on `at` (canvas units) where one was
+   * dragged off the rail and let go, else in the middle of the view. It lands clean, not selected,
+   * so no controls show on it: a note with Select on and the caret in it, ready to type on; a
+   * whiteboard with the pen on, ready to write on.
+   */
+  addLocal(kind, at = null) {
+    const c = at ?? app.canvas.centre();
+    const n = at ? 0 : (state.items.length % 6) * 32;
     const [w, hh] = kind === 'note' ? [360, 300] : [960, 540];
     const it = { id: uid(), kind, text: '', color: kind === 'note' ? NOTE_COLOR : BOARD_COLOR, x: Math.round(c.x - w / 2 + n), y: Math.round(c.y - hh / 2 + n), w, h: hh, liveOn: null };
     state.items = [...state.items, it];
+    app.canvas.select(null);
+    app.ui.mode = kind === 'note' ? 'select' : 'pen';   // a note is typed on (the pen would draw on it)
     commit({ name: 'card' });
-    app.canvas.select(it.id);
     if (kind === 'note') app.canvas.focusNote(it.id);
-    else { app.ui.mode = 'pen'; render(); notify('A whiteboard', { description: 'The pen is on: write on it, or pick Select to move it.' }); }
+    // The walkthrough says so itself (guide.js).
+    else if (!app.guiding) notify('A whiteboard', { description: 'The pen is on: write on it, or pick Select to move it.' });
   },
-  setNote(id, text) { const it = state.items.find((i) => i.id === id); if (it) { it.text = text; sync(); } },
+  setNote(id, text) {
+    const it = state.items.find((i) => i.id === id);
+    if (!it) return;
+    const first = !String(it.text ?? '').trim() && !!String(text).trim();
+    it.text = text;
+    sync();
+    if (first) signal({ name: 'note', id });   // the first words on a note: the walkthrough's sticky note
+  },
   setCard(id, patch) { const it = state.items.find((i) => i.id === id); if (it) { Object.assign(it, patch); commit(); } },
 
   /* canvases */
@@ -347,6 +436,8 @@ const act = {
   /** Take snapshot (a screen's menu): what it shows, with any ink, as a picture in Media. */
   snapshot(id, zone = null) {
     const s = screen(id);
+    const board = boardOf(state, s, zone);
+    if (board) { app.canvas.capture(board, `${s.name} snapshot.png`); return; }
     const m = media(zone ? s?.zoneMedia?.[zone] : s?.mediaId);
     if (!m) return;
     const card = state.items.find((i) => i.liveOn === id && i.mediaId === m.id) ?? { id: '-', mediaId: m.id, w: 1920, h: 1080 };
@@ -356,7 +447,7 @@ const act = {
   idle(id, zone = null) {
     const s = screen(id);
     if (!s) return;
-    if (zone) { const zm = { ...s.zoneMedia }; delete zm[zone]; s.zoneMedia = zm; } else s.mediaId = null;
+    if (zone) { s.zoneMedia = omit(s.zoneMedia, zone); s.zoneBoards = omit(s.zoneBoards, zone); } else { s.mediaId = null; s.boardId = null; }
     s.blanked = false;
     for (const it of state.items) if (it.liveOn === id) it.liveOn = null;
     commit({ name: 'clear', ids: [id] });
@@ -392,12 +483,14 @@ const act = {
   },
   endPairing() { if (state.pairing) { state.pairing = null; sync(); } },
   displayLink: (id) => `${location.origin}/push/display.html?screen=${encodeURIComponent(id)}`,
-  setLayout(id, layout) {
+  /** Split a screen into a layout's parts (LAYOUTS). quiet: no toast (act.snap says what happened). */
+  setLayout(id, layout, { quiet = false } = {}) {
     const s = screen(id);
-    if (!s || s.layout === layout) return;
+    if (!s || !LAYOUTS[layout] || s.layout === layout) return;
     const edge = edgeOf(id);
     s.layout = layout;
     s.zoneMedia = {};
+    s.zoneBoards = {};
     state.links = state.links.map((l) => l.filter((x) => x !== id)).filter((l) => l.length > 1);   // a split screen is never linked
     if (edge) {
       if (layout === 'single') {
@@ -408,7 +501,20 @@ const act = {
       } else state.slots = { ...lift(state.slots, id), [edge]: zonesOf(s).map((z) => part(id, z.id)) };
     }
     commit({ name: 'layout', ids: [id] });
-    notify(`“${s.name}” is now ${LAYOUTS[layout].label.toLowerCase()}`, layout === 'single' ? {} : { description: 'On the canvas its edge splits into these parts; drop media on a part.' });
+    if (!quiet) notify(`“${s.name}” is now ${LAYOUTS[layout].label.toLowerCase()}`, layout === 'single' ? {} : { description: 'On the canvas its edge splits into these parts; drop media on a part.' });
+  },
+  /**
+   * A part of a snap layout tapped (push/snap.js), as Windows snaps a window into it: the screen
+   * takes that layout if it hasn't, and the card (cardId, or the picture mediaId) goes into that part.
+   * With nothing to send, only the layout changes.
+   */
+  snap(id, layout, zoneId, { mediaId = null, cardId = null, via = 'send' } = {}) {
+    const s = screen(id);
+    if (!s || !LAYOUTS[layout]) return;
+    if (!mediaId && !cardId) { act.setLayout(id, layout); return; }
+    if (state.share.includes(id)) { notify(`“${s.name}” is showing your canvas`, { tone: 'err', description: 'Stop sharing to send to it.' }); return; }
+    act.setLayout(id, layout, { quiet: true });
+    act.push(id, mediaId, { cardId, zoneId: layout === 'single' ? null : zoneId, via });
   },
 
   /* groups */
@@ -523,7 +629,7 @@ const act = {
     list.push(stroke);
     history.undo.push({ target, add: stroke });
     history.redo = [];
-    commit({ name: 'ink' });
+    commit({ name: 'ink', target });
   },
   eraseStroke(target, stroke) {
     const list = target === 'canvas' ? state.ink.canvas : state.ink.cards[target];
@@ -533,9 +639,10 @@ const act = {
     history.undo.push({ target, remove: stroke, at: i });
     history.redo = [];
     commit();
+    signal({ name: 'erase' });
   },
-  undo() { step('undo', 'redo'); },
-  redo() { step('redo', 'undo'); },
+  undo() { step('undo', 'redo'); signal({ name: 'undo' }); },
+  redo() { step('redo', 'undo'); signal({ name: 'redo' }); },
   clearInk() {
     state.ink = blankInk();
     history.undo = []; history.redo = [];
@@ -624,10 +731,10 @@ const settings = (() => { try { return { ...SETTINGS, ...JSON.parse(localStorage
 
 const app = {
   get state() { return state; },
-  act, commit, sync, notify, inRoom, status, screen, media, edgeOf, linkedWith, zoneMeta, label, zoneOnEdges, openCanvas,
+  act, commit, sync, signal, notify, inRoom, status, screen, media, edgeOf, linkedWith, zoneMeta, label, zoneOnEdges, openCanvas,
   dialog, confirm, copy, dropdown,
   user: USER,
-  isOnline: (id) => onlineIds.has(id),
+  isOnline: connected,
   fresh: new Set(),                // media added this visit: "New"
   uploads: [],                     // Upload's tasks: { id, file, status, progress }
   email: { status: 'idle' },
@@ -637,7 +744,11 @@ const app = {
   openEmail: () => {},             // library.js sets it
   showLibrary: () => {},           // library.js sets it: (section)
   openSettings: () => {}, openCanvases: () => {}, saveAs: () => {}, openShare: () => {},   // chrome.js sets them
+  pickFiles: () => {}, screenMenu: () => {}, addScreen: () => {}, openRoom: () => {},   // library.js sets them
+  openEnvironment: () => {},       // envsheet.js sets it
+  tourMenu: () => {}, openArea: () => {},   // guide.js sets them
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  onEvent(fn) { eventFns.add(fn); return () => eventFns.delete(fn); },
   get theme() { return theme; },
   get isLight() { return document.documentElement.classList.contains('light'); },
   setTheme(t) { theme = t; try { localStorage.setItem(THEME_KEY, t); } catch { /* private mode */ } applyTheme(); render(); },
@@ -666,14 +777,17 @@ const parts = [
   initCanvas(app, root.querySelector('.pc-canvas')),
   initEdges(app, root.querySelector('.pc-stage')),
   initLibrary(app, root.querySelector('.pc-lib')),
+  initEnvSheet(app, root.querySelector('.pc')),
+  initGuide(app),
 ];
 
 function render() {
+  // This page draws what's drawn on a screen too (a whiteboard faint behind its screen's name, edges.js).
+  setPushState(state);
   for (const p of parts) p.render();
   emit();
 }
 
 render();
-// Tell any screen already open what to show, and ask any Grid page already open for its state.
-channel.post({ type: 'state', state });
-channel.post({ type: 'hello' });
+// Tell any screen and any other Grid page already open: everything starts again.
+channel.post({ type: 'state', state, from: me });

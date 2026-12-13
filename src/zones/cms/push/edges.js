@@ -5,11 +5,25 @@
 // media of its own. Between two whole screens next to each other, a button links them (a push
 // to either shows on both). An empty place offers "Assign screen"; + adds one. A screen
 // showing the shared canvas says so and is locked until sharing stops there.
+// As in the Grid (workspace.tsx, gridFor), an edge shows only while it holds a screen: empty
+// placeholders alone don't keep it, and the canvas takes the room.
 
 import { Mirror, dropdown, esc, icon } from '../app/ui.js';
 import { mediaContent } from '../shared/state.js';
 import { justDragged, mark, nearestEdge, startDrag } from './drag.js';
-import { EDGES, EDGE_LABELS, MAX_ON_EDGE, baseId, layoutOf, zoneOf } from './state.js';
+import { onSnap, snapPicker } from './snap.js';
+import { EDGES, EDGE_LABELS, MAX_ON_EDGE, baseId, boardOf, layoutOf, zoneOf } from './state.js';
+
+/** The stage's grid for the edges that show: the side edges full height, the top one between them. */
+function gridFor(shown) {
+  const cols = [shown('left') && 'left', 'mid', shown('right') && 'right'].filter(Boolean);
+  const rows = shown('top') ? ['top', 'canvas'] : ['canvas'];
+  return {
+    gridTemplateColumns: cols.map((c) => (c === 'mid' ? 'minmax(0, 1fr)' : 'var(--edge)')).join(' '),
+    gridTemplateRows: rows.map((r) => (r === 'top' ? 'var(--edge)' : 'minmax(0, 1fr)')).join(' '),
+    gridTemplateAreas: rows.map((r) => `"${cols.map((c) => (c === 'mid' ? r : c)).join(' ')}"`).join(' '),
+  };
+}
 
 export function initEdges(app, stage) {
   const mirrors = new Map();   // slot entry → Mirror
@@ -32,9 +46,9 @@ export function initEdges(app, stage) {
     const z = zone ? layoutOf(s.layout).zones.find((x) => x.id === zone) : null;
     const name = z ? `${s.name} · ${z.label}` : s.name;
     const mid = z ? s.zoneMedia?.[zone] : s.mediaId;
-    const showing = s.blanked ? 'Stopped' : app.media(mid)?.name ?? 'Nothing';
+    const showing = s.blanked ? 'Stopped' : boardOf(app.state, s, z ? zone : null) ? 'Whiteboard' : app.media(mid)?.name ?? 'Nothing';
     const linked = app.linkedWith(id).map((x) => app.screen(x)?.name).filter(Boolean);
-    const tip = [z && 'Drop media here to show it in this part', `Showing: ${showing}`, linked.length && `Linked with ${linked.join(', ')}`, 'Drag to move it'].filter(Boolean).join('\n');
+    const tip = [z && 'Drop a card here to show it in this part', `Showing: ${showing}`, linked.length && `Linked with ${linked.join(', ')}`, 'Drag to move it'].filter(Boolean).join('\n');
     return `<section class="pc-slot on" data-screen="${esc(id)}" data-zone="${esc(zone ?? '')}" data-edge="${edge}" data-i="${i}" data-entry="${esc(entry)}" title="${esc(tip)}" aria-label="${esc(name)}: ${st.text}">
       <div class="pc-slot-shot" data-shot="${esc(entry)}"></div>
       <span class="pc-dot ${st.dot}"></span>
@@ -46,8 +60,11 @@ export function initEdges(app, stage) {
   function render() {
     const { state } = app;
     const used = new Set();
+    const shown = (edge) => state.slots[edge].some((x) => x !== null);
+    Object.assign(stage.style, gridFor(shown));
     for (const edge of EDGES) {
       const el = stage.querySelector(`.pc-edge.${edge}`);
+      el.hidden = !shown(edge);
       const list = state.slots[edge];
       const parts = list.some((x) => x?.includes('#'));
       let html = '';
@@ -75,12 +92,17 @@ export function initEdges(app, stage) {
       const box = stage.querySelector(`[data-shot="${CSS.escape(entry)}"]`);
       if (!box) continue;
       let m = mirrors.get(entry);
-      if (!m) { m = new Mirror(document.createElement('div')); mirrors.set(entry, m); }
+      // A still (a film's frame, not playing): the screen itself, and the card it came from, play it.
+      if (!m) { m = new Mirror(document.createElement('div'), { still: true }); mirrors.set(entry, m); }
       box.append(m.el);
       const s = app.screen(baseId(entry)), zone = zoneOf(entry);
-      const med = app.media(zone ? s.zoneMedia?.[zone] : s.mediaId);
-      m.show(med && !s.blanked ? { ...mediaContent(med), muted: true } : { kind: 'blank', screenId: entry });
-      box.hidden = !med || s.blanked;   // idle: no faint picture behind the name
+      const board = boardOf(app.state, s, zone);
+      const med = !board && app.media(zone ? s.zoneMedia?.[zone] : s.mediaId);
+      // A whiteboard is drawn as the screen draws it (board.js), its writing and all.
+      m.show(s.blanked ? { kind: 'blank', screenId: entry }
+        : board ? { kind: 'push-card', screenId: `${s.id}:${board.id}` }
+          : med ? { ...mediaContent(med), muted: true } : { kind: 'blank', screenId: entry });
+      box.hidden = !(board || med) || s.blanked;   // idle: no faint picture behind the name
     }
   }
 
@@ -129,8 +151,11 @@ export function initEdges(app, stage) {
     const len = app.state.slots[edge].length;
     const linked = app.linkedWith(id);
     const others = app.state.screens.filter((x) => x.id !== id && x.layout === 'single');
-    const showing = app.media(zone ? s.zoneMedia?.[zone] : s.mediaId);
+    const showing = boardOf(app.state, s, zone || null) ?? app.media(zone ? s.zoneMedia?.[zone] : s.mediaId);
+    // Its layouts first, as Windows shows them: tap any part of one to split the screen that way.
     dropdown(anchor, `<div class="dd-label">${esc(s.name)}</div>
+      <div class="snap-head">${icon('LayoutGrid', 'ico sm')} Layout<small>${esc(layoutOf(s.layout).label)}</small></div>
+      ${snapPicker(s, { state: app.state })}<hr>
       <div class="dd-sub">${icon('Move', 'ico sm')} Move to</div>
       ${EDGES.map((e) => `<button data-move="${e}" class="ind" ${e === edge ? 'disabled' : ''}>${EDGE_LABELS[e]}${e === edge ? '<small class="dd-side">here</small>' : ''}</button>`).join('')}
       ${!part ? `<button data-shift="-1" ${i === 0 ? 'disabled' : ''}>${icon(vertical ? 'ArrowUp' : 'ChevronLeft', 'ico sm')} ${vertical ? 'Move up' : 'Move left'}</button>
@@ -141,11 +166,12 @@ export function initEdges(app, stage) {
       <hr><button data-snap ${showing ? '' : 'disabled'}>${icon('Camera', 'ico sm')} Take snapshot</button>
       <button data-idle ${showing || s.blanked ? '' : 'disabled'}>${icon('RotateCcw', 'ico sm')} Reset to idle</button>
       <hr><button data-off>${icon('X', 'ico sm')} Remove from canvas</button>`, {
-      align: 'end', width: 200,
+      align: 'end', width: 264,
       onMount(menu, close) {
+        onSnap(menu, (l) => { close(); app.act.setLayout(id, l); });
         menu.addEventListener('click', (e) => {
           const b = e.target.closest('button');
-          if (!b || b.disabled) return;
+          if (!b || b.disabled || b.classList.contains('snap-z')) return;
           close();
           if (b.dataset.move) app.act.place(id, b.dataset.move);
           if (b.dataset.shift) app.act.shift(edge, i, Number(b.dataset.shift));

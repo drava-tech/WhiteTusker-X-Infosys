@@ -1,60 +1,43 @@
-// The Grid's Library, along the foot of the console: a sidebar (Media, Screens, Environment; the theme at
-// its foot), a breadcrumb with the section's actions, and the section as a strip you scroll
-// sideways. It starts collapsed to one bar ("Show library · Media").
-//  - Media: thumbnails with their names; drag one onto the canvas (a card) or a screen (shown
-//    there, and a card for it); click to preview or delete. Filters (where it came from, its
-//    type), Upload (with an uploads panel), Mail (the mailbox's attachments), Send to room (how
-//    to send files from a phone), and the whole library in a sheet.
-//  - Screens: groups and screens (status, layout, the edge they're on), each with its menu:
-//    place on an edge, layout, pair a display (a code or a display link), rename, unpair,
-//    delete. Add screen, New group. Down the right, the five layouts: drag one onto a screen.
-//  - Environment: the room's lights, as the Nex's Environment page has them (environment.js).
-// The dialogs these open live here too; the shared ones (dialog, confirm, copy) are main.js's.
+// The Grid's Library, along the foot of the console (bottom-panel.tsx, media-library.tsx): Media
+// alone, open from the start. Its header: "Media", how much is stored and how much is left, the
+// Online / Local filter, and expand (the whole library in a sheet). Below it, the files as a strip
+// you scroll sideways: drag one onto the canvas (a card) or a screen (shown there, and a card for
+// it); click one to preview or delete it. "Hide library" folds it away; "Show library" brings it
+// back. Files come in from Open (+) on the canvas's rails, Mail, and the canvas itself (snapshots
+// and PDFs).
+// The screens' menus and dialogs (place on an edge, layout, pair a display, rename, delete) live
+// here too, opened from the canvas's Screens button; the shared ones (dialog, confirm, copy) are
+// main.js's.
 
 import { bytes, dropdown, esc, h, icon } from '../app/ui.js';
-import { justDragged, mark, nearestEdge, startDrag } from './drag.js';
-import { initEnvironment } from './environment.js';
-import { EDGES, EDGE_LABELS, LAYOUTS, MAILBOX, ZONES, baseId, layoutOf } from './state.js';
+import { justDragged, mark, startDrag } from './drag.js';
+import { onSnap, snapPicker } from './snap.js';
+import { EDGES, EDGE_LABELS, MAILBOX, baseId } from './state.js';
 
-const SECTIONS = [
-  { id: 'media', label: 'Media', icon: 'Images' },
-  { id: 'screens', label: 'Screens', icon: 'Monitor' },
-  { id: 'environment', label: 'Environment', icon: 'Lightbulb' },
-];
+const PLACES = [['online', 'Online'], ['local', 'Local']];
 const SOURCES = [['all', 'All media'], ['upload', 'Uploads'], ['email', 'Mail'], ['download', 'Saved here']];
-const TYPES = [['all', 'All types'], ['image', 'Images'], ['video', 'Videos'], ['doc', 'Documents']];
-const isDoc = (t) => ['document', 'sheet', 'presentation', 'word'].includes(t);
 const TYPE_ICON = { image: 'Image', video: 'Video', document: 'FileText', sheet: 'FileSpreadsheet', presentation: 'Presentation', word: 'FileText', link: 'Link' };
 const TYPE_LABEL = { image: 'Image', video: 'Video', document: 'PDF', sheet: 'Spreadsheet', presentation: 'Slides', word: 'Document', link: 'Link' };
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.avif,.mp4,.m4v,.webm,.ogg,.mov,.pdf,.xlsx,.csv,.pptx,.docx';
-const COLLAPSED_KEY = 'grid-library:collapsed';
+const LIMIT = 500 * 1024 * 1024;   // the workspace's storage, as the Grid's plan has it
 const NEW_MS = 5 * 60e3;
 const STATUS = { queued: 'Waiting…', preparing: 'Preparing…', uploading: 'Uploading', saving: 'Saving…', done: 'Uploaded', error: 'Failed', cancelled: 'Cancelled' };
 
-/** The Grid's layout thumbnail: its parts as little blocks. */
-export const layoutThumb = (id, cls = '') => {
-  const L = layoutOf(id);
-  return `<span class="pl-lt ${cls}" style="grid-template-columns:${L.columns};grid-template-rows:${L.rows}" aria-label="${esc(L.label)}">${L.zones.map((z) => `<i style="grid-area:${z.area}"></i>`).join('')}</span>`;
-};
 const fmtSize = (n) => (n == null ? '—' : n < 1024 ? `${n} B` : bytes(n).replace(/\.0 /, ' '));
+/** "43 MB", "0.8 MB": the storage line's sizes. */
+const mb = (n) => { const v = n / 1048576; return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')} MB`; };
 
 export function initLibrary(app, lib) {
   const ui = {
-    collapsed: (() => { try { return localStorage.getItem(COLLAPSED_KEY) !== '0'; } catch { return true; } })(),
-    source: 'all',                 // Media: all | upload | email | download
-    type: 'all',                   // Media: all | image | video | doc
-    show: 'all',                   // Screens: all | groups | screens
+    collapsed: true,               // folded away on every visit (Show library brings it up): more canvas
+    place: 'online',               // Online: the workspace's Media | Local: this device's files (the Grid app only)
+    source: 'all',                 // the sheet's filter: all | upload | email | download
   };
   const fileInput = h(`<input type="file" accept="${ACCEPT}" multiple hidden>`);
   document.body.append(fileInput);
   fileInput.addEventListener('change', () => { app.act.upload([...fileInput.files]); fileInput.value = ''; });
+  app.pickFiles = () => fileInput.click();
 
-  const section = () => SECTIONS.find((s) => s.id === app.ui.section) ?? SECTIONS[0];
-  // Environment: the room's lights (environment.js), drawn again when they change.
-  const environment = initEnvironment(app, () => render());
-  // The Screens filter: everything, groups, screens, or one zone's.
-  const showOptions = () => [['all', 'All'], ['groups', 'Groups'], ['screens', 'Screens'], ...ZONES.map((z) => [z.id, z.label])];
-  const showLabel = () => showOptions().find(([v]) => v === ui.show)?.[1] ?? 'All';
   const pending = () => app.uploads.filter((t) => !['done', 'error', 'cancelled'].includes(t.status)).length;
 
   /* ---------------------------------------------------------------- render */
@@ -65,21 +48,19 @@ export function initLibrary(app, lib) {
     if (ui.collapsed) {
       const n = pending();
       last = '';
-      lib.innerHTML = `<button type="button" class="pl-show" data-act="expand" aria-expanded="false" aria-controls="library-body">${icon('ChevronUp', 'ico sm')} Show library · ${section().label}${n ? ` <b>· ${n} uploading</b>` : ''}</button>${uploadsPanel()}`;
+      lib.innerHTML = `<button type="button" class="pl-show" data-act="expand" aria-expanded="false" aria-controls="library-body">${icon('ChevronUp', 'ico sm')} Show library${n ? ` <b>· ${n} uploading</b>` : ''}</button>${uploadsPanel()}`;
       return;
     }
+    const used = app.state.media.reduce((t, m) => t + (m.sizeBytes ?? 0), 0);
     const html = `
       <button type="button" class="pc-hide" data-act="collapse" aria-expanded="true" aria-controls="library-body">${icon('ChevronDown', 'ico xs')} Hide library</button>
       ${uploadsPanel()}
-      <nav class="pl-nav" aria-label="Sections">
-        ${SECTIONS.map((s) => `<button type="button" class="pl-sec ${s.id === app.ui.section ? 'btn-active' : ''}" data-section="${s.id}" aria-current="${s.id === app.ui.section ? 'page' : 'false'}">${icon(s.icon, 'ico sm')}<span>${s.label}</span></button>`).join('')}
-        <div class="pl-foot">
-          <button type="button" class="pl-theme" data-act="theme" title="${app.isLight ? 'Dark mode' : 'Light mode'}" aria-label="Switch to ${app.isLight ? 'dark' : 'light'} mode">${icon(app.isLight ? 'Sun' : 'Moon', 'ico sm')}</button>
-        </div>
-      </nav>
       <div class="pl-body" id="library-body">
-        <div class="pl-head"><nav class="pl-crumbs" aria-label="breadcrumb"><span>Library</span>${icon('ChevronRight', 'ico xs')}<b>${section().label}</b></nav>
-          <div class="pl-actions">${actions()}</div></div>
+        <div class="pl-head"><b class="pl-title">Media</b><span class="pl-quota">${mb(used)} stored · ${mb(Math.max(0, LIMIT - used))} left of ${mb(LIMIT)}</span>
+          <div class="pl-actions">
+            <button type="button" class="pb outline sm" data-act="place" aria-label="Where the files are">${icon('ListFilter', 'ico xs')}${PLACES.find(([v]) => v === ui.place)[1]}${icon('ChevronDown', 'ico xs')}</button>
+            <button type="button" class="pb outline sm icon" data-act="sheet" aria-label="Expand media library" title="Expand media library">${icon('Maximize2', 'ico xs')}</button>
+          </div></div>
         <div class="pl-content">${content()}</div>
       </div>`;
     // Nothing changed: keep what's there (its thumbnails, videos and scroll position).
@@ -91,67 +72,18 @@ export function initLibrary(app, lib) {
     if (strip) strip.scrollLeft = scroll;
   }
 
-  function actions() {
-    if (app.ui.section === 'media') {
-      const running = app.email.status === 'running';
-      return `<button type="button" class="pb outline" data-act="source" aria-label="Where it came from">${icon('ListFilter', 'ico xs')}${SOURCES.find(([v]) => v === ui.source)[1]}${icon('ChevronDown', 'ico xs')}</button>
-        <button type="button" class="pb outline" data-act="type" aria-label="File type">${icon('ListFilter', 'ico xs')}${TYPES.find(([v]) => v === ui.type)[1]}${icon('ChevronDown', 'ico xs')}</button>
-        <button type="button" class="pb" data-act="upload">${icon('Upload', 'ico xs')}Upload</button>
-        <button type="button" class="pb outline" data-act="email" ${running ? 'disabled' : ''} title="Attachments from the room's mailbox">${icon(running ? 'LoaderCircle' : 'Mail', `ico xs ${running ? 'spin' : ''}`)}${running ? 'Checking…' : 'Mail'}</button>
-        <button type="button" class="pb outline" data-act="room" title="Send files to this room from a phone">${icon('ScanQrCode', 'ico xs')}Send to room</button>
-        <button type="button" class="pb outline icon" data-act="sheet" aria-label="Expand media library" title="Expand media library">${icon('Maximize2', 'ico xs')}</button>`;
-    }
-    if (app.ui.section === 'screens') {
-      return `<button type="button" class="pb active" data-act="show" aria-label="Show screens or groups">${icon('SlidersHorizontal', 'ico xs')}${showLabel()}${icon('ChevronDown', 'ico xs')}</button>
-        <button type="button" class="pb" data-act="add-screen">${icon('Plus', 'ico xs')}Add screen</button>
-        <button type="button" class="pb outline" data-act="new-group" ${app.state.screens.length ? '' : 'disabled'} title="${app.state.screens.length ? 'Group screens to place them on an edge in one drag' : 'Add a screen first'}">${icon('Boxes', 'ico xs')}New group</button>`;
-    }
-    if (app.ui.section === 'environment') return environment.actions();
-    return '';
-  }
-
   const isNew = (m) => app.fresh.has(m.id) || (m.source === 'email' && Date.now() - Date.parse(m.createdAt) < NEW_MS);
   const thumb = (m) => (m.type === 'image' ? `<span class="pl-pic"><img src="${esc(m.url)}" alt="" loading="lazy" decoding="async" draggable="false">${badges(m)}</span>`
     : m.type === 'video' ? `<span class="pl-pic"><video src="${esc(m.url)}#t=1" preload="metadata" muted playsinline></video>${badges(m)}</span>`
       : `<span class="pl-pic file"><span class="pl-ico ${esc(m.type)}">${icon(TYPE_ICON[m.type] ?? 'FileText', 'ico')}</span>${badges(m)}</span>`);
   const badges = (m) => `${m.source === 'email' ? `<span class="pl-badge" title="From Mail">${icon('Mail', 'ico xs')}</span>` : ''}${m.source === 'download' ? `<span class="pl-badge" title="Saved here">${icon('Download', 'ico xs')}</span>` : ''}${isNew(m) ? '<span class="pl-new">New</span>' : ''}`;
-  const visibleMedia = () => app.state.media.filter((m) => (ui.source === 'all' || (m.source ?? 'upload') === ui.source || (ui.source === 'upload' && !['email', 'download'].includes(m.source)))
-    && (ui.type === 'all' || (ui.type === 'doc' ? isDoc(m.type) : m.type === ui.type)));
+  const visibleMedia = () => app.state.media.filter((m) => ui.source === 'all' || (m.source ?? 'upload') === ui.source || (ui.source === 'upload' && !['email', 'download'].includes(m.source)));
   const tile = (m) => `<button type="button" class="pl-m" data-media="${esc(m.id)}" title="${esc(m.name)}: drag onto the canvas or a screen" aria-label="Preview ${esc(m.name)}">${thumb(m)}<span class="pl-cap">${esc(m.name)}</span></button>`;
 
   function content() {
-    if (app.ui.section === 'media') {
-      const list = visibleMedia();
-      const empty = ui.source === 'email' ? 'Nothing from Mail yet. Press Mail to bring in the mailbox’s attachments.'
-        : ui.source === 'download' ? 'Nothing saved here yet. Snapshots and PDFs of the canvas land here.' : 'Nothing here yet.';
-      return `<div class="pl-strip media" data-drop="files">${list.length ? list.map(tile).join('') : `<p class="pl-empty">${empty}</p>`}</div>`;
-    }
-    if (app.ui.section === 'environment') return environment.content();
-    // Screens: groups, screens, and the layouts down the right.
-    const { state } = app;
-    // ui.show: all | groups | screens | a zone's id (its group and its screens).
-    const zoneOnly = ZONES.some((z) => z.id === ui.show) ? ui.show : null;
-    const groups = ui.show !== 'screens' ? state.groups.filter((g) => !zoneOnly || g.zone === zoneOnly).map((g) => `<div class="pl-tile group" data-group="${esc(g.id)}" title="${esc(g.name)}\n${esc(groupSummary(g) || 'No screens')}\nDrag onto the canvas">
-        <div class="pl-th">${icon('Boxes', 'ico xs')}<b>${esc(g.name)}</b><button type="button" class="pc-ib" data-act="group-menu" aria-label="Actions for group ${esc(g.name)}">${icon('EllipsisVertical', 'ico xs')}</button></div>
-        <small class="pl-sum">${esc(groupSummary(g) || 'No screens')}</small></div>`).join('') : '';
-    const screens = ui.show !== 'groups' ? state.screens.filter((s) => !zoneOnly || s.zone === zoneOnly).map((s) => {
-      const st = app.status(s), edge = app.edgeOf(s.id), z = app.zoneMeta(s);
-      return `<div class="pl-tile screen ${edge ? 'placed' : ''} ${app.ui.pushTarget === s.id ? 'target' : ''}" data-screen="${esc(s.id)}" title="${esc(`${app.label(s)} — ${st.text}`)}${s.paired ? '\nBrowser' : ''}">
-        <div class="pl-th"><i class="pc-dot ${st.dot}" aria-label="${st.text}"></i><b>${esc(s.name)}</b>${s.layout !== 'single' ? layoutThumb(s.layout, 'sm') : ''}
-          <button type="button" class="pc-ib" data-act="screen-menu" aria-label="Actions for ${esc(s.name)}">${icon('EllipsisVertical', 'ico xs')}</button></div>
-        <div class="pl-foot-row">${edge ? `<span class="pl-edge">${EDGE_LABELS[edge]}</span>` : ''}${z ? `<span class="pl-zn" title="${esc(z.title)}">${esc(z.n)}</span>` : ''}</div></div>`;
-    }).join('') : '';
-    const none = !state.screens.length && ui.show !== 'groups' ? '<p class="pl-empty">No screens yet. Add one to get started.</p>' : '';
-    return `<div class="pl-screens">
-      <div class="pl-strip">${groups}${screens}${none}</div>
-      <div class="pl-layouts" aria-label="Screen layouts">${Object.values(LAYOUTS).map((L) => `<div class="pl-layout" data-layout="${L.id}" title="${esc(L.label)}: drag onto a screen, or use the menu">
-        <div class="pl-th"><b>${esc(L.label)}</b><button type="button" class="pc-ib" data-act="layout-menu" aria-label="Apply ${esc(L.label)} to a screen">${icon('EllipsisVertical', 'ico xs')}</button></div>
-        ${layoutThumb(L.id)}</div>`).join('')}</div>
-    </div>`;
-  }
-
-  function groupSummary(g) {
-    return EDGES.filter((e) => g.layout[e].length).map((e) => `${EDGE_LABELS[e]}: ${g.layout[e].map((id) => app.screen(id)?.name).filter(Boolean).join(', ')}`).join(' · ');
+    if (ui.place === 'local') return '<div class="pl-strip"><p class="pl-empty">Files on this device open in the Grid app in the room. Here, add them with Open (+) on the side of the canvas.</p></div>';
+    const list = app.state.media;
+    return `<div class="pl-strip media" data-drop="files">${list.length ? list.map(tile).join('') : '<p class="pl-empty">Nothing here yet. Add files with Open (+) on the side of the canvas.</p>'}</div>`;
   }
 
   function uploadsPanel() {
@@ -170,9 +102,6 @@ export function initLibrary(app, lib) {
 
   lib.addEventListener('click', (e) => {
     if (justDragged()) return;
-    const sec = e.target.closest('[data-section]')?.dataset.section;
-    if (sec) { app.ui.section = sec; render(); return; }
-    if (app.ui.section === 'environment' && !ui.collapsed && environment.click(e)) return;
     const cancel = e.target.closest('[data-cancel]')?.dataset.cancel;
     if (cancel) { const t = app.uploads.find((x) => x.id === cancel); if (t) t.status = 'cancelled'; render(); return; }
     const m = e.target.closest('[data-media]')?.dataset.media;
@@ -180,86 +109,39 @@ export function initLibrary(app, lib) {
     if (!b && m) { preview(app.media(m)); return; }
     if (!b) return;
     const a = b.dataset.act;
-    if (a === 'collapse' || a === 'expand') {
-      ui.collapsed = a === 'collapse';
-      try { localStorage.setItem(COLLAPSED_KEY, ui.collapsed ? '1' : '0'); } catch { /* private mode */ }
-      render();
-    }
-    if (a === 'upload') fileInput.click();
-    if (a === 'email') app.act.loadEmail();
-    if (a === 'room') roomDialog();
+    if (a === 'collapse' || a === 'expand') { ui.collapsed = a === 'collapse'; render(); app.signal({ name: 'library', open: !ui.collapsed }); }
     if (a === 'sheet') librarySheet();
-    if (a === 'source') choose(b, SOURCES, ui.source, (v) => { ui.source = v; render(); });
-    if (a === 'type') choose(b, TYPES, ui.type, (v) => { ui.type = v; render(); });
-    if (a === 'show') choose(b, showOptions(), ui.show, (v) => { ui.show = v; render(); });
-    if (a === 'add-screen') screenDialog();
-    if (a === 'new-group') groupDialog();
+    if (a === 'place') choose(b, PLACES, ui.place, (v) => { ui.place = v; render(); });
     if (a === 'clear-uploads') { app.uploads = app.uploads.filter((t) => !['done', 'error', 'cancelled'].includes(t.status)); render(); }
-    if (a === 'theme') app.setTheme(app.isLight ? 'dark' : 'light');
-    if (a === 'screen-menu') screenMenu(b, b.closest('[data-screen]').dataset.screen);
-    if (a === 'group-menu') groupMenu(b, b.closest('[data-group]').dataset.group);
-    if (a === 'layout-menu') applyMenu(b, b.closest('[data-layout]').dataset.layout);
   });
 
-  /* ---- Environment's dimmers and colour pickers ---- */
-  lib.addEventListener('input', (e) => { if (app.ui.section === 'environment') environment.input(e); });
-  lib.addEventListener('change', (e) => { if (app.ui.section === 'environment') environment.change(e); });
-
   /* ---- files dropped on the library ---- */
-  lib.addEventListener('dragover', (e) => { if (app.ui.section === 'media' && e.dataTransfer.types.includes('Files')) { e.preventDefault(); lib.classList.add('dropping'); } });
+  lib.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); lib.classList.add('dropping'); } });
   lib.addEventListener('dragleave', (e) => { if (e.target === lib) lib.classList.remove('dropping'); });
   lib.addEventListener('drop', (e) => {
     lib.classList.remove('dropping');
-    if (app.ui.section !== 'media' || !e.dataTransfer.files.length) return;
+    if (!e.dataTransfer.files.length) return;
     e.preventDefault();
     app.act.upload([...e.dataTransfer.files]);
   });
 
-  /* ---- dragging out of the library ---- */
+  /* ---- dragging a file out of the library: onto the canvas (a card) or a screen ---- */
   lib.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button.pc-ib')) return;
     const canvas = document.querySelector('.pc-canvas');
-    const mt = e.target.closest('[data-media]'), st = e.target.closest('.pl-tile.screen'), gt = e.target.closest('.pl-tile.group'), lt = e.target.closest('.pl-layout');
+    const mt = e.target.closest('[data-media]');
+    if (!mt) return;
+    const id = mt.dataset.media;
     const slotOf = (el) => el?.closest('.pc-slot');
-    if (mt) {
-      const id = mt.dataset.media;
-      startDrag(e, mt, {
-        over(el) { const s = slotOf(el); mark('drop', s?.classList.contains('on') && !s.classList.contains('sharing') ? s : null); canvas.classList.toggle('drop', !!el?.closest('.pc-canvas') && !s); },
-        drop(el, x, y) {
-          canvas.classList.remove('drop');
-          const s = slotOf(el);
-          if (s?.classList.contains('on')) app.act.push(s.dataset.screen, id, { zoneId: s.dataset.zone || null, keep: true });
-          else if (el?.closest('.pc-canvas')) app.act.addCard(id, app.canvas.toWorld(x, y));
-        },
-      });
-    } else if (st) {
-      const id = st.dataset.screen;
-      startDrag(e, st, {
-        over(el) { mark('drop', slotOf(el) ?? null); canvas.classList.toggle('drop', !!el?.closest('.pc-canvas')); },
-        drop(el, x, y) {
-          canvas.classList.remove('drop');
-          const s = slotOf(el);
-          if (s) app.act.place(id, s.dataset.edge, s.classList.contains('on') || s.classList.contains('empty') ? Number(s.dataset.i) : null);
-          else if (el?.closest('.pc-canvas')) app.act.place(id, nearestEdge(canvas, x, y));
-          else if (el?.closest('.pc-edge')) app.act.place(id, el.closest('.pc-edge').dataset.edge);
-        },
-      });
-    } else if (gt) {
-      const id = gt.dataset.group;
-      startDrag(e, gt, {
-        over(el) { canvas.classList.toggle('drop', !!el?.closest('.pc-canvas, .pc-edge')); },
-        drop(el) { canvas.classList.remove('drop'); if (el?.closest('.pc-canvas, .pc-edge')) app.act.placeGroup(id); },
-      });
-    } else if (lt) {
-      const layout = lt.dataset.layout;
-      startDrag(e, lt, {
-        over(el) { mark('drop', el?.closest('.pc-slot.on, .pl-tile.screen') ?? null); },
-        drop(el) {
-          const t = el?.closest('.pc-slot.on, .pl-tile.screen');
-          if (t) app.act.setLayout(t.dataset.screen, layout);
-        },
-      });
-    }
+    startDrag(e, mt, {
+      over(el) { const s = slotOf(el); mark('drop', s?.classList.contains('on') && !s.classList.contains('sharing') ? s : null); canvas.classList.toggle('drop', !!el?.closest('.pc-canvas') && !s); },
+      drop(el, x, y) {
+        canvas.classList.remove('drop');
+        const s = slotOf(el);
+        if (s?.classList.contains('on')) app.act.push(s.dataset.screen, id, { zoneId: s.dataset.zone || null, keep: true, via: 'library' });
+        else if (el?.closest('.pc-canvas')) app.act.addCard(id, app.canvas.toWorld(x, y));
+      },
+    });
   });
 
   /* ---------------------------------------------------------------- menus */
@@ -300,34 +182,6 @@ export function initLibrary(app, lib) {
           if (m === 'delete') confirm(`Delete “${s.name}”?`, 'The display is unpaired and stops receiving content. To use it again you will add it and pair it from scratch.', 'Delete screen', () => app.act.deleteScreen(id));
         });
       },
-    });
-  }
-
-  function groupMenu(anchor, id) {
-    const g = app.state.groups.find((x) => x.id === id);
-    dropdown(anchor, `<button data-m="place">${icon('Monitor', 'ico sm')} Place on the canvas</button>
-      <button data-m="edit">${icon('Pencil', 'ico sm')} Edit</button><hr>
-      <button data-m="delete" class="danger">${icon('Trash2', 'ico sm')} Delete group</button>`, {
-      align: 'end', width: 200,
-      onMount(menu, close) {
-        menu.addEventListener('click', (e) => {
-          const m = e.target.closest('[data-m]')?.dataset.m;
-          if (!m) return;
-          close();
-          if (m === 'place') app.act.placeGroup(id);
-          if (m === 'edit') groupDialog(g);
-          if (m === 'delete') confirm(`Delete group “${g.name}”?`, 'Its screens stay as they are.', 'Delete group', () => app.act.deleteGroup(id));
-        });
-      },
-    });
-  }
-
-  function applyMenu(anchor, layout) {
-    const list = app.state.screens;
-    dropdown(anchor, `<div class="dd-label">Apply to</div>
-      ${list.length ? list.map((s) => `<button data-id="${esc(s.id)}" ${s.layout === layout ? 'disabled' : ''}>${icon('Monitor', 'ico sm')}${esc(s.name)}${s.layout === layout ? '<small class="dd-side">now</small>' : ''}</button>`).join('') : '<p class="dd-empty">No screens yet.</p>'}`, {
-      align: 'end', width: 200,
-      onMount(menu, close) { menu.addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b && !b.disabled) { close(); app.act.setLayout(b.dataset.id, layout); } }); },
     });
   }
 
@@ -418,12 +272,7 @@ export function initLibrary(app, lib) {
   }
   app.openEmail = emailSheet;
   app.preview = preview;
-  app.showLibrary = (sec) => {
-    ui.collapsed = false;
-    try { localStorage.setItem(COLLAPSED_KEY, '0'); } catch { /* private mode */ }
-    if (sec) app.ui.section = sec;
-    render();
-  };
+  app.showLibrary = () => { ui.collapsed = false; ui.place = 'online'; render(); };
 
   /** Send to room: how people send files to this room from their phone (by email, or the room's upload page). */
   function roomDialog() {
@@ -473,9 +322,9 @@ export function initLibrary(app, lib) {
     const s = app.screen(id);
     dialog({
       title: `Layout for “${esc(s.name)}”`, cls: 'mid',
-      description: 'Split the screen into parts; each part shows its own media. A split screen is never linked: splitting unlinks it.',
-      body: `<div class="pd-layouts">${Object.values(LAYOUTS).map((L) => `<button type="button" class="pd-lay ${s.layout === L.id ? 'on' : ''}" data-l="${L.id}">${layoutThumb(L.id)}<span>${esc(L.label)}</span></button>`).join('')}</div>`,
-      onMount(el, close) { el.addEventListener('click', (e) => { const l = e.target.closest('[data-l]')?.dataset.l; if (l) { close(); app.act.setLayout(id, l); } }); },
+      description: 'Tap any part of a layout to split the screen that way; each part shows its own media. A split screen is never linked: splitting unlinks it.',
+      body: snapPicker(s, { state: app.state, labels: true }),
+      onMount(el, close) { onSnap(el, (l) => { close(); app.act.setLayout(id, l); }); },
     });
   }
 
@@ -514,47 +363,9 @@ export function initLibrary(app, lib) {
     });
   }
 
-  /** New screen group, or Edit (g given): a name, and an edge (or none) for each screen. */
-  function groupDialog(g = null) {
-    const edgeOf = Object.fromEntries(EDGES.flatMap((e) => (g?.layout[e] ?? []).map((id) => [id, e])));
-    const order = (id) => { const e = edgeOf[id]; return e ? Object.entries(edgeOf).filter(([, x]) => x === e).map(([k]) => k).indexOf(id) + 1 : ''; };
-    dialog({
-      title: g ? 'Edit group' : 'New screen group', cls: 'mid',
-      description: 'Choose an edge for each screen. Dropped on the canvas, every edge used here becomes these screens; the others stay as they are.',
-      body: `<form class="pd-form" id="pd-group"><label>Name<input class="pd-input" name="name" maxlength="80" placeholder="Showroom" value="${esc(g?.name ?? '')}" required autocomplete="off"></label>
-        <div class="pd-label">Screens and their edges</div><div class="pg-list"></div><p class="pg-sum"></p><p class="pd-err" hidden></p></form>`,
-      footer: `<button type="button" class="pb outline lg" data-close>Cancel</button><button type="submit" form="pd-group" class="pb lg">${g ? 'Save' : 'Create group'}</button>`,
-      onMount(el, close) {
-        const draw = () => {
-          el.querySelector('.pg-list').innerHTML = app.state.screens.length ? app.state.screens.map((s) => `<div class="pg-row"><span class="pg-name">${esc(s.name)}</span>
-            <div class="pg-seg" role="radiogroup" aria-label="Edge for ${esc(s.name)}">${[null, ...EDGES].map((e) => `<button type="button" data-s="${esc(s.id)}" data-e="${e ?? ''}" class="${(edgeOf[s.id] ?? null) === e ? 'on' : ''}">${e ? EDGE_LABELS[e] : 'Off'}</button>`).join('')}</div>
-            <span class="pg-n">${order(s.id)}</span></div>`).join('') : '<p class="dim">No screens yet.</p>';
-          const sum = EDGES.filter((e) => Object.values(edgeOf).includes(e)).map((e) => `${EDGE_LABELS[e]}: ${Object.entries(edgeOf).filter(([, x]) => x === e).map(([id]) => app.screen(id)?.name).join(', ')}`).join(' · ');
-          el.querySelector('.pg-sum').textContent = sum || 'No screens on an edge yet.';
-        };
-        draw();
-        el.querySelector('.pg-list').addEventListener('click', (e) => {
-          const b = e.target.closest('[data-s]');
-          if (!b) return;
-          delete edgeOf[b.dataset.s];
-          if (b.dataset.e) edgeOf[b.dataset.s] = b.dataset.e;
-          draw();
-        });
-        el.querySelector('form').addEventListener('submit', (e) => {
-          e.preventDefault();
-          const name = e.target.name.value.trim();
-          const err = el.querySelector('.pd-err');
-          const layout = Object.fromEntries(EDGES.map((x) => [x, Object.entries(edgeOf).filter(([, v]) => v === x).map(([k]) => k)]));
-          if (!name) { err.hidden = false; err.textContent = 'Name is required'; return; }
-          if (!EDGES.some((x) => layout[x].length)) { err.hidden = false; err.textContent = 'Put at least one screen on an edge'; return; }
-          if (EDGES.some((x) => layout[x].length > 6)) { err.hidden = false; err.textContent = 'Up to 6 screens on one edge'; return; }
-          close();
-          app.act.saveGroup({ id: g?.id ?? null, name, layout });
-        });
-      },
-    });
-  }
-
+  app.screenMenu = screenMenu;
+  app.addScreen = () => screenDialog();
+  app.openRoom = roomDialog;
   app.onChange(() => { if (app.uploads.length || ui.collapsed) render(); });
   return { render };
 }

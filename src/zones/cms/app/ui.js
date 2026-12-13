@@ -2,7 +2,7 @@
 // escaping, a live content mirror, modals and toasts.
 
 import { ICONS } from './icons.js';
-import { drawContent, isAnimated } from '../shared/render.js';
+import { drawContent, frameNeed, isAnimated, needsRedraw } from '../shared/render.js';
 import { contentKey } from '../shared/state.js';
 
 /** A Lucide icon as an SVG string, e.g. icon('Monitor'). */
@@ -41,7 +41,9 @@ export function ago(iso) {
 const animated = new Set();
 let loopOn = false;
 function loop(now) {
-  for (const m of animated) m.draw(now / 1000);
+  // Drawn again only when out of date (render.js frameNeed: every frame for experiences and
+  // whiteboards; for the Grid's pictures, when they changed or something in them plays), or resized.
+  for (const m of animated) if (m.resized || !m.el.isConnected || needsRedraw(m.r, m.drawn)) m.draw(now / 1000);
   if (animated.size) requestAnimationFrame(loop); else loopOn = false;
 }
 
@@ -54,7 +56,8 @@ export class Mirror {
   constructor(el, { sound = false, still = false } = {}) {
     this.el = el;
     this.sound = sound;
-    this.still = still;        // draw one frame of an animated experience (a thumbnail)
+    // A thumbnail: one frame of an animated experience, and a video's frame at 1 s, not playing.
+    this.still = still;
     this.key = null;
     el.classList.add('mirror');
   }
@@ -70,16 +73,27 @@ export class Mirror {
     this.clear();
     if (r.kind === 'media' && r.type === 'image') {
       this.el.append(Object.assign(document.createElement('img'), { src: r.url, alt: r.title, draggable: false }));
+    } else if (r.kind === 'media' && r.type === 'video' && this.still) {
+      // A still: the frame at 1 s, as the Grid's library shows its films. Nothing plays or decodes on.
+      this.video = Object.assign(document.createElement('video'), {
+        src: `${r.url}#t=1`, preload: 'metadata', muted: true, playsInline: true, crossOrigin: 'anonymous',
+      });
+      this.el.append(this.video);
     } else if (r.kind === 'media' && r.type === 'video') {
       this.video = Object.assign(document.createElement('video'), {
         src: r.url, loop: true, autoplay: true, playsInline: true, muted: !this.sound || r.muted, crossOrigin: 'anonymous',
       });
       this.el.append(this.video);
       const v = this.video;
-      v.play().catch(() => { if (this.video !== v) return; v.muted = true; v.play().catch(() => {}); });
+      // Retry muted only when the browser refused sound; a pause during play() (AbortError) stays paused.
+      v.play().catch((err) => { if (this.video !== v || err?.name !== 'NotAllowedError') return; v.muted = true; v.play().catch(() => {}); });
     } else {
       this.canvas = document.createElement('canvas');
       this.el.append(this.canvas);
+      // Its size is read when it changes, not every frame (reading it can force a layout).
+      this.resized = true;
+      this.ro = new ResizeObserver(() => { this.resized = true; });
+      this.ro.observe(this.el);
       this.draw(performance.now() / 1000);
       if (isAnimated(r) && !this.still) {
         this.t0 = performance.now() / 1000;
@@ -101,10 +115,14 @@ export class Mirror {
       return;                                             // not on the page yet: draw next frame
     }
     this.wasConnected = true;
-    const w = Math.max(1, Math.round(this.el.clientWidth * Math.min(devicePixelRatio, 2)));
-    const hgt = Math.max(1, Math.round(this.el.clientHeight * Math.min(devicePixelRatio, 2)));
-    if (c.width !== w || c.height !== hgt) { c.width = w; c.height = hgt; }
-    drawContent(c.getContext('2d'), w, hgt, this.r, Math.max(0, now - (this.t0 ?? now))); // rAF time can run a hair behind t0
+    if (this.resized) {
+      this.resized = false;
+      const w = Math.max(1, Math.round(this.el.clientWidth * Math.min(devicePixelRatio, 2)));
+      const hgt = Math.max(1, Math.round(this.el.clientHeight * Math.min(devicePixelRatio, 2)));
+      if (c.width !== w || c.height !== hgt) { c.width = w; c.height = hgt; }
+    }
+    drawContent(c.getContext('2d'), c.width, c.height, this.r, Math.max(0, now - (this.t0 ?? now))); // rAF time can run a hair behind t0
+    this.drawn = frameNeed(this.r);
   }
 
   command(action) {
@@ -120,6 +138,9 @@ export class Mirror {
     if (this.video) { this.video.pause(); this.video.removeAttribute('src'); this.video.load(); }
     this.video = null;
     this.canvas = null;
+    this.ro?.disconnect();
+    this.ro = null;
+    this.drawn = null;
     this.el.replaceChildren();
   }
 

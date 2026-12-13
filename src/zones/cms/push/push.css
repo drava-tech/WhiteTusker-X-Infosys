@@ -86,6 +86,7 @@ html.light .gt-logo .on-light { display: block; } html.light .gt-logo .on-dark {
 .gt-tab > button:first-child { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px; border: 0; background: none; text-align: left; }
 .gt-tab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gt-unsaved { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--muted-fg); }
+.gt-saved { flex: none; display: grid; color: var(--ink); }
 .gt-tab .gt-x { width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 1px; background: none; opacity: 0.6; }
 .gt-tab .gt-x:hover { opacity: 1; background: var(--accent); }
 .gt-btn { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 1px; background: none; color: var(--muted-fg); }
@@ -100,12 +101,12 @@ html.light .gt-logo .on-light { display: block; } html.light .gt-logo .on-dark {
 .gt-av { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--muted); color: var(--fg); font-size: 12px; }
 .gt-me:hover .gt-av { background: var(--btn-hover); }
 
-/* ---------- the stage: three edges round the canvas ---------- */
-.pc-stage { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--edge) minmax(0, 1fr) var(--edge); grid-template-rows: var(--edge) minmax(0, 1fr); gap: 8px; padding: 8px; }
+/* ---------- the stage: three edges round the canvas (edges.js sets the grid: only edges holding a screen show) ---------- */
+.pc-stage { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--edge) minmax(0, 1fr) var(--edge); grid-template-rows: var(--edge) minmax(0, 1fr); grid-template-areas: "left top right" "left canvas right"; gap: 8px; padding: 8px; }
 .pc-edge { display: flex; gap: 8px; min-width: 0; min-height: 0; }
-.pc-edge.left { grid-column: 1; grid-row: 1 / 3; flex-direction: column; }
-.pc-edge.right { grid-column: 3; grid-row: 1 / 3; flex-direction: column; }
-.pc-edge.top { grid-column: 2; grid-row: 1; }
+.pc-edge.left { grid-area: left; flex-direction: column; }
+.pc-edge.right { grid-area: right; flex-direction: column; }
+.pc-edge.top { grid-area: top; }
 .pc-slot { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 6px; overflow: hidden; border-radius: 6px; border: 2px dashed var(--border); background: none; color: var(--muted-fg); font-size: 13px; padding: 0 26px; transition: border-color 0.15s, background 0.15s; touch-action: none; }
 .pc-edge.left .pc-slot, .pc-edge.right .pc-slot { flex-direction: column; padding: 26px 0; }
 .pc-slot.on { border: 1px solid var(--border); background: var(--card); color: var(--fg); cursor: grab; }
@@ -135,11 +136,13 @@ html.light .gt-logo .on-light { display: block; } html.light .gt-logo .on-dark {
 .pc-link.on { border: 1px solid var(--primary); background: var(--primary); color: var(--primary-fg); }
 
 /* ---------- the canvas ---------- */
-.pc-canvas { grid-column: 2; grid-row: 2; position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); cursor: grab; touch-action: none; outline: none; }
+.pc-canvas { grid-area: canvas; position: relative; overflow: hidden; contain: layout paint; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); cursor: grab; touch-action: none; outline: none; }
 .pc-canvas.grabbing, .pc-canvas.lifted { cursor: grabbing; }
 .pc-canvas.pen-mode { cursor: crosshair; }
 .pc-canvas.drop { box-shadow: inset 0 0 0 2px var(--ink); }
-.pc-grid { position: absolute; inset: 0; pointer-events: none; }
+/* The grid's layers are a little bigger than the canvas (canvas.js applyView sets their size) and slide by transform as you pan:
+   their own GPU layers, moved without repainting; repainted only when the zoom changes their squares. */
+.pc-grid { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
 .pc-grid.minor { background-image: linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px); }
 .pc-grid.major { background-image: linear-gradient(to right, color-mix(in oklab, var(--fg) 6%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--fg) 6%, transparent) 1px, transparent 1px); }
 .pc-lift { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
@@ -147,11 +150,11 @@ html.light .gt-logo .on-light { display: block; } html.light .gt-logo .on-dark {
 .pc-lift.settling { transition: transform 0.3s ease-out; }
 .pc-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; --iz: 1; }
 /* While the view moves (pan, zoom, a throw) the world is one GPU layer: it slides without repainting, and redraws sharp when it stops. */
-.pc-canvas.moving .pc-world, .pc-canvas.moving .pc-grid { will-change: transform, background-position; }
+.pc-canvas.moving .pc-world { will-change: transform; }
 .pc-card { contain: layout style; }
 .pc-card.lifted { will-change: left, top; }
-.pc-bounds { position: absolute; left: -5258px; top: -2958px; width: 10516px; height: 5916px; border: 1px dashed rgba(255,255,255,0.2); border-radius: 2px; box-shadow: 0 0 0 100000px rgba(255,255,255,0.03); pointer-events: none; }
-html.light .pc-bounds { border-color: rgba(0,0,0,0.15); box-shadow: 0 0 0 100000px rgba(0,0,0,0.04); }
+.pc-bounds { position: absolute; left: -5258px; top: -2958px; width: 10516px; height: 5916px; border: 1px dashed rgba(255,255,255,0.2); border-radius: 2px; pointer-events: none; }
+html.light .pc-bounds { border-color: rgba(0,0,0,0.15); }
 .pc-frame { position: absolute; left: -960px; top: -540px; width: 1920px; height: 1080px; border: calc(2px * var(--iz)) solid var(--ink); border-radius: 2px; pointer-events: none; }
 .pc-frame.off { display: none; }
 .pc-ink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 5; }
@@ -172,9 +175,23 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); box-shadow: 0 0 0 100000
 .pc-rail.left { left: 0; top: 52px; bottom: 52px; align-items: flex-start; }      /* clear of the pen (top) and Save as PDF (bottom) */
 .pc-rail.right { right: 0; top: 120px; bottom: 56px; align-items: flex-end; }   /* clear of the canvas key and the navigator */
 @media (max-height: 720px) { .pc-rail .eb { width: 30px; height: 30px; } .pc-rail .eb .ico, .pc-rail .eb .brand-mark { width: 16px; height: 16px; } }
+/* Short screens (the kiosk, 1280 × 576): smaller rail buttons, and the canvas key at 72 % so the right rail fits under it. */
+@media (max-height: 620px) {
+  .pc-rail .eb { width: 25px; height: 25px; } .pc-rail .eb .ico, .pc-rail .eb .brand-mark { width: 15px; height: 15px; }
+  .pc-rail > div { padding: 3px 1px !important; }
+  .pc-rail.left { top: 48px; bottom: 46px; } .pc-rail.right { top: 92px; bottom: 46px; }
+  .pc-key { transform: scale(0.72); transform-origin: 100% 0; margin: 0 0 -29px -52px; }
+}
 .pc-rail > div { pointer-events: auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 8px 1px; border: 1px solid var(--border); background: var(--card); box-shadow: var(--shadow-md); scrollbar-width: none; }
 .pc-rail.left > div { border-left: 0; border-radius: 0 4px 4px 0; }
 .pc-rail.right > div { border-right: 0; border-radius: 4px 0 0 4px; }
+/* Note and Whiteboard are dragged off the rail onto the canvas (canvas.js): pressing one doesn't
+   scroll the rail. While one is carried the canvas gets a thin light edge; the card it will be
+   follows the pointer, flat, fainter when it's off the canvas (let go there: nothing is added). */
+.pc-rail [data-rail="note"], .pc-rail [data-rail="board"] { touch-action: none; cursor: grab; }
+.pc-canvas.rail-drop { outline: 1.5px solid color-mix(in oklab, var(--fg) 80%, transparent); outline-offset: -4px; }
+.pc-drag-ghost { position: fixed; z-index: 100; left: 0; top: 0; border: 1.5px solid color-mix(in oklab, var(--fg) 85%, transparent); border-radius: 4px; opacity: 0.9; pointer-events: none; transition: opacity 0.12s; }
+.pc-drag-ghost.off { opacity: 0.4; }
 .pc-rule { flex: none; border-top: 1px solid var(--border); }
 .eb .brand-mark { width: 18px; height: 18px; }
 .pc-tip { position: fixed; z-index: 85; width: 240px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--fg); box-shadow: var(--shadow-lg); pointer-events: none; }
@@ -183,15 +200,12 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); box-shadow: 0 0 0 100000
 /* The top corners' buttons (Share, Save as PDF): the edges' look, a little smaller, on their own. */
 .cb { flex: none; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 1px; background: var(--card); color: color-mix(in oklab, var(--fg) 80%, transparent); box-shadow: var(--shadow-md); }
 .cb:hover { background: var(--accent); color: var(--fg); }
+.cb.lit, .cb.lit:hover { background: var(--accent); color: var(--ink); border-color: color-mix(in oklab, var(--ink) 50%, var(--border)); }
 .cb .ico { width: 16px; height: 16px; }
 .pc-tr { position: absolute; right: 8px; top: 8px; z-index: 20; display: flex; align-items: flex-start; gap: 4px; cursor: default; }
 .pc-bl { position: absolute; left: 8px; bottom: 8px; z-index: 20; cursor: default; }
-.pc-nav { position: absolute; right: 12px; bottom: 12px; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); box-shadow: var(--shadow-md); cursor: default; }
-.pc-nav button { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted-fg); }
-.pc-nav button:hover { color: var(--fg); }
-.pc-xy { padding: 0 4px; font-family: var(--mono); font-size: 12px; color: var(--muted-fg); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.pc-sep { width: 1px; height: 16px; margin: 0 2px; background: var(--border); }
-.pc-pct { width: 40px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* Bottom right: Environment and Home (the Grid's navigator is Home alone). */
+.pc-nav { position: absolute; right: 8px; bottom: 8px; z-index: 20; display: flex; align-items: center; gap: 4px; cursor: default; }
 /* The Canvas key: the whole canvas, every card, the frame, and the part on screen as a shaded box. */
 .pc-key { position: relative; width: 184px; height: 104px; overflow: hidden; border: 1px dashed color-mix(in oklab, var(--fg) 40%, transparent); border-radius: 6px; background: var(--card); box-shadow: var(--shadow-md); cursor: crosshair; touch-action: none; }
 .pc-key i { position: absolute; pointer-events: none; }
@@ -278,9 +292,9 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); box-shadow: 0 0 0 100000
 .pen-pick { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-fg); }
 .pen-pick input { width: 40px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; }
 
-/* ---------- the library ---------- */
-.pc-lib { position: relative; flex: none; height: clamp(9.25rem, 16%, 12rem); display: flex; border-top: 1px solid var(--border); background: var(--bg); transition: height 0.2s; }
-.pc-lib.collapsed { height: 36px; }
+/* ---------- the library: Media alone, about a fifth of the page (kept to 96–160 px so the kiosk keeps its canvas) ---------- */
+.pc-lib { --tile-h: clamp(40px, 8svh, 84px); position: relative; flex: none; height: clamp(6rem, 20svh, 11.5rem);   /* 11.5rem: the tallest tiles keep their names in view */ display: flex; border-top: 1px solid var(--border); background: var(--bg); transition: height 0.2s; }
+.pc-lib.collapsed { height: 32px; }
 .pc-lib.dropping .pl-content { box-shadow: inset 0 0 0 2px var(--ink); border-radius: 6px; }
 .pl-show { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; color: var(--muted-fg); font-size: 14px; }
 .pl-show:hover { color: var(--fg); }
@@ -296,18 +310,20 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); box-shadow: 0 0 0 100000
 .pl-foot { margin-top: auto; display: flex; align-items: center; justify-content: flex-end; padding-top: 6px; border-top: 1px solid var(--border); }
 .pl-theme { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fg); }
 .pl-theme:hover { background: var(--hover); }
-.pl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: 8px; overflow: hidden; }
-.pl-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 4px; }
+.pl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: 6px; overflow: hidden; }
+.pl-head { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px 4px; }
+.pl-title { flex: none; font-family: var(--font-head); font-size: 13px; font-weight: 400; }
+.pl-quota { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
 .pl-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted-fg); white-space: nowrap; }
 .pl-crumbs b { color: var(--fg); }
 .pl-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.pl-content { flex: 1; min-height: 0; padding: 0 8px 8px; }
+.pl-content { flex: 1; min-height: 0; padding: 0 8px 6px; }
 .pl-strip { height: 100%; display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 4px; }
-.pl-m { position: relative; flex: none; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--fg); cursor: grab; touch-action: none; }
+.pl-m { position: relative; flex: none; width: calc(var(--tile-h, 40px) * 16 / 9 + 4px); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--fg); cursor: grab; touch-action: none; }
 .pl-m:focus-visible { outline: 2px solid var(--ink); }
-.pl-pic { position: relative; display: grid; place-items: center; width: 68px; height: 40px; overflow: hidden; border: 1px solid var(--border); border-radius: 2px; background: var(--muted); }
+.pl-pic { position: relative; display: grid; place-items: center; width: calc(var(--tile-h, 40px) * 16 / 9); height: var(--tile-h, 40px); overflow: hidden; border: 1px solid var(--border); border-radius: 2px; background: var(--muted); }
 .pl-pic > img, .pl-pic > video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-.pl-pic.file { border: 0; background: none; height: 44px; }
+.pl-pic.file { border: 0; background: none; }
 .pl-ico { display: grid; place-items: center; color: var(--muted-fg); }
 .pl-ico.document, .pl-ico.word { color: #e5383b; }
 .pl-ico.sheet { color: #22a35a; }
@@ -335,7 +351,6 @@ html.light .pc-bounds { border-color: rgba(0,0,0,0.15); box-shadow: 0 0 0 100000
 .pl-layout .pl-th b { font-size: 10px; color: var(--fg); }
 .pl-lt { display: grid; width: 100%; aspect-ratio: 16 / 9; gap: 3px; flex: none; }
 .pl-lt i { border-radius: 1px; background: currentColor; opacity: 0.35; }
-.pl-layout .pl-lt { flex: 1; min-height: 0; aspect-ratio: auto; }
 .pl-lt.sm { width: 16px; aspect-ratio: 16 / 9; gap: 1px; margin-top: 2px; color: var(--fg); }
 .pl-lt.sm i { border-radius: 1px; }
 .pl-tile .pl-foot-row { margin-top: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -379,7 +394,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .menu.dd .dd-who { display: grid; gap: 1px; padding: 6px 8px 4px; font-size: 12px; color: var(--muted-fg); }
 
 /* ---------- dialogs (the Grid's shadcn dialog) ---------- */
-.modal-wrap { background: rgba(0,0,0,0.55); backdrop-filter: blur(6px); }
+.modal-wrap { background: rgba(0,0,0,0.55); backdrop-filter: none; }   /* no blur: it would be worked out again whenever anything behind repaints */
 .modal.pd { position: relative; display: grid; gap: 16px; width: min(32rem, calc(100% - 2rem)); padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--fg); box-shadow: var(--shadow-lg); font-size: 14px; }
 .modal.pd.narrow { width: min(26rem, calc(100% - 2rem)); }
 .modal.pd.mid { width: min(36rem, calc(100% - 2rem)); }
@@ -409,11 +424,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .pd-input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 30%, transparent); }
 .pd-input.mono { font-family: var(--mono); font-size: 13px; letter-spacing: 0; }
 .pd-err { margin: 0; font-size: 13px; color: var(--danger); }
-.pd-layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.pd-lay { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--muted-fg); font-size: 13px; text-align: center; }
-.pd-lay span { color: var(--fg); }
-.pd-lay:hover { border-color: var(--input); }
-.pd-lay.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); background: color-mix(in oklab, var(--primary) 6%, transparent); }
 .pg-list { max-height: 18rem; overflow-y: auto; display: grid; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 4px; }
 .pg-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 3px; font-size: 14px; }
 .pg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -552,9 +562,9 @@ html:not(.light) .cv-tile.new { background: none; }
 .ico.xxs { width: 10px; height: 10px; }
 .ico.flip { transform: rotate(180deg); }
 .pv-count { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-fg); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pl-actions .sw, .pv-light .sw { width: 34px; height: 18px; }
-.pl-actions .sw i, .pv-light .sw i { top: 2px; left: 2px; width: 14px; height: 14px; }
-.pl-actions .sw.on i, .pv-light .sw.on i { transform: translateX(16px); }
+.pe-sheet-acts .sw, .pv-light .sw { width: 34px; height: 18px; }
+.pe-sheet-acts .sw i, .pv-light .sw i { top: 2px; left: 2px; width: 14px; height: 14px; }
+.pe-sheet-acts .sw.on i, .pv-light .sw.on i { transform: translateX(16px); }
 .pv-strip { gap: 6px; }
 .pv-light { flex: none; width: 21rem; display: flex; flex-direction: column; gap: 6px; padding: 7px 8px; border-radius: 2px; background: var(--card); transition: opacity 0.15s; }
 .pv-light.driver { width: 21rem; background: var(--muted); }
@@ -607,3 +617,96 @@ html:not(.light) .cv-tile.new { background: none; }
 .pv-apply small { font-size: 10px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
 .pv-dotc { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--fg) 25%, transparent); }
 .pv-edit { position: absolute; top: 5px; right: 4px; width: 18px; height: 18px; }
+
+/* ---------------------------------------------------------------- Environment's sheet (envsheet.js): slides out from the right, over the canvas */
+.pe-sheet { position: fixed; top: var(--bar-h); right: 0; bottom: 0; z-index: 60; width: min(23rem, 92vw); display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--card); box-shadow: var(--shadow-lg); transform: translateX(100%); transition: transform 0.2s ease-out; }
+.pe-sheet.on { transform: none; }
+.pe-sheet-head { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 44px 4px 16px; }
+.pe-sheet-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.pe-sheet-head h2 .ico { color: var(--ink); }
+.pe-sheet-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.pe-sheet-head .pd-x { top: 8px; right: 8px; }
+.pe-sheet-sub { margin: 0; padding: 0 16px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-fg); }
+.pe-sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
+.pe-sheet .pl-screens.pv { height: auto; flex-direction: column; gap: 12px; }
+.pe-sheet .pv-strip { height: auto; flex-direction: column; align-items: stretch; overflow: visible; padding: 0; }
+.pe-sheet .pv-light, .pe-sheet .pv-light.driver { width: auto; }
+.pe-sheet .pv-modes { max-width: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
+.pe-sheet .pv-modes::before { content: 'Room modes'; grid-column: 1 / -1; font-size: 12px; color: var(--muted-fg); }
+.pe-sheet .pv-mode { width: auto; }
+@media (prefers-reduced-motion: reduce) { .pe-sheet { transition: none; } }
+
+/* ---------- Screens (the canvas's top right): every screen, zone by zone, and the edge it's on ---------- */
+.menu.dd.screens-menu { max-height: min(72svh, 30rem); overflow-y: auto; }
+.menu.dd .dd-scr { display: flex; align-items: center; gap: 8px; padding: 3px 2px 3px 8px; font-size: 13px; }
+.menu.dd .dd-sn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu.dd .dd-edges { flex: none; display: inline-flex; gap: 1px; padding: 2px; border-radius: 4px; background: var(--muted); }
+.menu.dd .dd-edges button { width: auto; padding: 2px 7px; border-radius: 3px; color: var(--muted-fg); font-size: 11px; }
+.menu.dd .dd-edges button:hover { color: var(--fg); }
+.menu.dd .dd-edges button.on, .menu.dd .dd-edges button.on:hover { background: var(--primary); color: var(--primary-fg); }
+.menu.dd .dd-scr .pc-ib { width: 22px; height: 22px; padding: 0; justify-content: center; }
+
+/* ---------- phones and narrow windows (a phone upright: about 360–430 px wide) ----------
+   The kiosk (1280 × 576) and desktops are untouched: only widths up to 640 px. The bar keeps the
+   logo, the canvas tab, Help, Settings and the account (the server's figure goes, its dot stays);
+   the canvas key goes (Home and a pinch still move the view), so the pen and history toolbars fit,
+   history on a second row; the rails start below them; the library's storage figure goes. */
+@media (max-width: 640px) {
+  .gt { gap: 8px; padding-left: 10px; }
+  .gt-logo { height: 20px; }
+  .gt-slot { flex: 0 1 auto; }
+  .gt-label { display: none; }
+  .gt-tab { min-width: 0; flex: 0 1 auto; }
+  .gt-conn { padding-right: 2px; }
+  .gt-conn b { display: none; }
+  .gt-me { margin: 0 4px 0 2px; }
+  .gt-me > .ico { display: none; }
+
+  .pc-stage { gap: 6px; padding: 6px; }
+  .pc-tl { flex-wrap: wrap; gap: 6px; max-width: calc(100% - 132px); }
+  .pc-key { display: none; }
+  .pc-rail.left { top: 96px; }
+  .pc-rail.right { top: 52px; }
+  .pc-hint { max-width: calc(100% - 24px); white-space: normal; text-align: center; }
+
+  .pl-head { gap: 8px; padding: 0 8px 4px; }
+  .pl-quota { display: none; }
+  .pl-uploads { width: min(20rem, calc(100vw - 16px)); }
+
+  /* Settings: the tabs along the top instead of down the side. */
+  .modal.pd.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: calc(100% - 2rem); }
+  .st-nav { flex-direction: row; align-items: center; gap: 2px; padding: 8px 44px 8px 8px; overflow-x: auto; scrollbar-width: none; }
+  .st-nav h2 { display: none; }
+  .st-nav button { flex: none; padding: 8px 12px; border-radius: 4px; }
+  .st-body { padding: 20px 16px 16px; }
+  .st-card { gap: 14px; padding: 14px; }
+  .st-avatar { width: 56px; height: 56px; font-size: 18px; }
+  .st-plan dl { grid-template-columns: 7rem 1fr; }
+  .modal.pd { padding: 20px 16px; }
+  .pd-foot { margin: 0 -16px -20px; padding: 14px 16px; flex-wrap: wrap; }
+}
+
+/* Snap layouts (push/snap.js), as Windows 11 draws them: little screens split into their parts,
+   every part a button that lights when pointed at. In a menu, the Layout dialog, and Send to. */
+.snap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 8px 8px; }
+.snap-o { display: grid; gap: 6px; align-content: start; }
+.snap-o > span { font-size: 12px; line-height: 1.25; color: var(--muted-fg); text-align: center; }
+.snap-o.on > span { color: var(--fg); }
+.snap .snap-l { display: grid; aspect-ratio: 16 / 9; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.snap .snap-o.on .snap-l { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.snap .snap-l > button.snap-z { display: block; width: auto; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--input); border-radius: 3px; background: var(--muted); cursor: pointer; transition: background-color 0.12s, border-color 0.12s; }
+.snap .snap-l > button.snap-z.full { background: color-mix(in oklab, var(--primary) 20%, var(--muted)); }
+.snap .snap-l > button.snap-z:hover, .snap .snap-l > button.snap-z:active, .snap .snap-l > button.snap-z:focus-visible { background: var(--primary); border-color: var(--primary); outline: none; }
+.snap.named { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; padding: 0; }
+.menu.dd .snap-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; font-size: 14px; color: var(--muted-fg); }
+.menu.dd .snap-head small { margin-left: auto; font-size: 11px; }
+/* Send to: each screen's row, with its layouts behind a button at the end. */
+.menu.dd.send-menu { max-height: min(84svh, 40rem); overflow-y: auto; }
+.menu.dd .dd-srow { display: flex; align-items: center; gap: 2px; }
+.menu.dd .dd-srow > button[data-id] { flex: 1; min-width: 0; }
+.menu.dd .dd-srow > button.dd-snapbtn { flex: none; width: auto; padding: 6px 7px; color: var(--muted-fg); }
+.menu.dd .dd-srow > button.dd-snapbtn[aria-expanded="true"] { background: var(--accent); color: var(--ink); }
+.menu.dd .dd-snap { margin: 2px 0 4px; border-radius: 4px; background: color-mix(in oklab, var(--muted) 45%, transparent); }
+.menu.dd .dd-snap .snap { padding: 8px; }
+
+@media (max-width: 640px) { .snap.named { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

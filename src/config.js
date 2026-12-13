@@ -15,10 +15,20 @@ export const BRAND = {
 };
 
 // Large media (brand wall image and film) lives in the Cloudflare R2 bucket
-// "virtual-experience-centre", served from its public URL. VITE_MEDIA_BASE in .env
-// overrides it (e.g. a custom domain later).
+// "virtual-experience-centre". It is fetched through this site's own address,
+// /infosys-x-thewhitetusker/media: drava-web's next.config.ts proxies that to the bucket, because
+// some ISPs (Jio, for one) block *.r2.dev; vite.config.js does the same for pnpm dev and preview.
+// VITE_MEDIA_BASE in .env overrides it (e.g. the bucket's own URL, or a custom domain later).
 const env = import.meta.env;
-export const MEDIA_BASE = (env.VITE_MEDIA_BASE || 'https://pub-b087a9a8256a4a79a4c2272b6883f1cd.r2.dev').replace(/\/$/, '');
+export const MEDIA_BASE = (env.VITE_MEDIA_BASE || `${env.BASE_URL}media`).replace(/\/$/, '');
+
+// The Grid's and the Nex's introduction films are in the R2 bucket "drava-videos". drava.technology/
+// grid-video and /nex-video redirect there, but after a redirect to another site the browser asks
+// with "Origin: null", which the bucket doesn't allow, so every player that needs CORS (the walls,
+// split screens, the kiosk's cards) was refused. Asked directly, from this site or localhost, the
+// bucket allows it. Empty in development: vite.config.js serves /grid-video and /nex-video itself.
+// VITE_FILM_BASE in .env overrides it.
+export const FILM_BASE = (env.VITE_FILM_BASE ?? (env.DEV ? '' : 'https://pub-d9bea2fcea954977b642756284bb0fe1.r2.dev')).replace(/\/$/, '');
 
 // Zone 02, the Nex Zone: one kiosk and three screens on the front wall, and a switch between the two things it runs.
 // Nex: the built-in Nex (app/ in zones/cms, styled and laid out like cms-platform master; first
@@ -45,6 +55,11 @@ export const CMS_URL = env.VITE_CMS_URL === 'none' ? '' : env.VITE_CMS_URL || ur
 export const KIOSK_ONLY = 'canvas';
 export const SOUND = false;
 export const GUIDE = false;
+// COACH: the written, animated walkthrough of the Grid (silent, separate from TRAVIS): the feature
+// walkthroughs on the kiosk (zones/cms/push/guide.js), the numbers beside the kiosk that start them,
+// the beacon on the kiosk and the tags over the walls (CmsZone.js). Its words are in
+// zones/cms/script.js (GRID_FEATURES, ROOM_GUIDE).
+export const COACH = true;
 
 // Room lights (point, area and hemisphere lights) in every zone. Off: the rooms are lit only
 // by their white light lines and screens, which glow on their own. Set true to bring them back.
@@ -73,7 +88,7 @@ export const CMS_COLOR = {
 // on the loop, so there is no door or button on to another zone.
 // status: 'live' (built), 'next' (being built: some of it works), 'empty' (the room exists but is empty for now)
 export const ZONES = [
-  { id: 'cms', n: '02', verb: 'Command', name: 'The Nex Zone', short: 'Nex', status: 'live',
+  { id: 'cms', n: '02', verb: 'Collaborate', name: 'The Grid Zone', short: 'Grid', status: 'live',
     blurb: 'One kiosk, three screens on the wall: throw content onto them from the Grid.' },
 ];
 
