@@ -741,7 +741,9 @@ export class CmsZone {
     const beacon = this.mode === 'play' && !this.busy && !this.going && !player.scripted && !this.done.has('kiosk') && this.screenMode === 'canvas';
     hud.beacon(beacon ? this.#onScreen(this.page.backing.getWorldPosition(this.#kioskAt)) : null, coarse.matches ? ROOM_GUIDE.beacon.tap : ROOM_GUIDE.beacon.click);
     const using = this.mode === 'kiosk' && !this.busy && this.screenMode === 'canvas';
-    const tags = using && (this.guideStep === 'throw' || performance.now() < this.tagsUntil);
+    // The walls' names (and which way to throw at each) while a step is about throwing at them: the
+    // room's own throw, and the Grid walkthrough's swipe (push/guide.js).
+    const tags = using && (this.guideStep === 'throw' || this.guideStep === 'swipe' || performance.now() < this.tagsUntil);
     hud.tags(tags ? WALL_TAGS.map((v, i) => {
       const p = this.#onScreen(v);
       return p && { x: p.x, y: Math.max(p.y + 6, 72), text: ROOM_GUIDE.walls[WALL_WORDS[i]] };

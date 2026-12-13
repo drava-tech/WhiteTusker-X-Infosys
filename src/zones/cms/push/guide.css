@@ -4,11 +4,14 @@
    (on the kiosk in the room, the room shows it as a pop-up beside the option instead: Hud.coach,
    styles/main.css). No shadows, no glows, nothing dimmed.
    Above the canvas, its controls and Environment's sheet (60); under menus (80), the hover cards
-   (85) and dialogs (90), which cover it while they're open. The Grid's tokens (push.css): the lime
-   accent as the outline, the labels and the hand's touch. */
+   (85) and dialogs (90), which cover it while they're open. While a step points into a menu (the
+   pen's colours) it goes just above menus (82), so its outline and hand show over the menu. The
+   Grid's tokens (push.css): the lime accent as the outline, the labels and the hand's touch. */
 
 .pg-layer { position: fixed; inset: 0; z-index: 70; pointer-events: none; font-family: var(--font); letter-spacing: 0.04em; }
 .pg-layer[hidden] { display: none !important; }
+/* Pointing into a menu (guide.js, layout): above it, still under the hover cards and dialogs. */
+.pg-layer.top { z-index: 82; }
 
 /* The outline round what to use: one thin light line, still; it glides from option to option. */
 .pg-layer { --pg-line: rgba(255, 255, 255, 0.9); }
@@ -38,13 +41,14 @@ html.light .pg-layer { --pg-line: var(--ink); }
 .pg-ghost.board { width: 120px; height: 68px; background-color: #1f4d36; }   /* a whiteboard: BOARD_COLOR (state.js) */
 .pg-ghost.canvas { width: 168px; height: 95px; border-radius: 6px; background-color: var(--bg); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 12px 12px; }
 
-/* The hand: its tip (or palm) at its point; a light touch where it presses. A faint dark fill
+/* The hand: its tip (its palm, the eraser's edge) at its point; a light touch where it presses. A faint dark fill
    inside its white outline (not a shadow) keeps it readable on a white card. */
 .pg-hand { position: fixed; left: 0; top: 0; width: 0; height: 0; will-change: transform, opacity; }
 .pg-h { position: absolute; display: none; }
 .pg-h svg { display: block; width: 36px; height: 36px; fill: rgba(0, 0, 0, 0.35); stroke: #fff; stroke-width: 2; }
 .pg-hand[data-pose="point"] .pg-h.point { display: block; left: -12px; top: -3px; }
 .pg-hand[data-pose="grab"] .pg-h.grab { display: block; left: -18px; top: -16px; }
+.pg-hand[data-pose="erase"] .pg-h.erase { display: block; left: -7px; top: -28px; }
 .pg-touch { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in oklab, var(--primary) 55%, transparent); opacity: 0; transition: opacity 0.12s; }
 .pg-hand.down .pg-touch { opacity: 1; }
 .pg-hold { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; opacity: 0; background: conic-gradient(var(--primary) calc(var(--k, 0) * 360deg), color-mix(in oklab, var(--fg) 20%, transparent) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }

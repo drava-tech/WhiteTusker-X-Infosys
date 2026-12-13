@@ -193,8 +193,15 @@ export function clearPush() {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
 }
 
-/** The card on the canvas that put this media on this screen, if it has pen notes. */
-const inkedCard = (state, id, mediaId) => state.items.find((i) => i.liveOn === id && i.mediaId === mediaId && state.ink.cards[i.id]?.length);
+/**
+ * The card on the canvas with pen notes that this screen's media came from: the one that put it on
+ * this screen; else, once that card has gone on to another screen (a card is live on one at a
+ * time), the only card of that media with notes, so every screen showing it shows the same notes.
+ */
+const inkedCard = (state, id, mediaId) => {
+  const inked = state.items.filter((i) => i.mediaId === mediaId && state.ink.cards[i.id]?.length);
+  return inked.find((i) => i.liveOn === id) ?? (inked.length === 1 ? inked[0] : null);
+};
 
 /**
  * What a screen shows, as the renderers want it (../shared/render.js, WallDisplay, the display

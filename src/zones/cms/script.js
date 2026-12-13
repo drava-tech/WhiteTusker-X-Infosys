@@ -89,7 +89,7 @@ export const CARDS = {
 // Next moves on; the others are hands-on (a small hand shows the move; doing it moves on, Next
 // skips it). A feature's phases (a second move once the first is done) have their own words.
 // "Tap" reads "Click" with a mouse.
-// Only area 1 is written so far; the rest have their titles, ready for their features.
+// Areas 1 and 2 are written so far; the rest have their titles, ready for their features.
 export const GRID_FEATURES = {
   labels: { feature: 'Feature', of: 'of', done: 'Done', back: 'Back', next: 'Next', finish: 'Finish', close: 'Close', closeFirst: 'First close the window that’s open, then carry on.' },
   menu: { title: 'Explore the Grid', site: 'More on drava.technology' },
@@ -112,7 +112,30 @@ export const GRID_FEATURES = {
         { id: 'boardsend', title: 'Show it to the room', body: 'Happy with your sketch? Tap Send to on the whiteboard and pick a screen. Everyone in the room sees it on the wall.' },
       ],
     },
-    { n: 2, title: 'Pen and writing', short: 'Write naturally, on anything.' },
+    {
+      n: 2, title: 'Pen and writing', short: 'Write naturally, on anything.',
+      features: [
+        {
+          id: 'pen', title: 'Write on anything', body: 'Want to mark up a picture? Write right on it with the pen. Tap the pen at the top left.',
+          write: { title: 'Write on anything', body: 'Now draw on the picture, for example circle the part that matters. Your writing stays on the card you wrote it on.' },
+          send: { title: 'Show your notes to the room', body: 'Tap Send to beside the picture and pick a screen. The wall shows the picture with your writing on it.' },
+        },
+        {
+          id: 'swipe', title: 'Swipe it to a screen', body: 'Your writing goes with the picture. Hold the picture and swipe it toward a screen on the left, the right or the top, or drop it on one. The wall shows it with your notes.',
+        },
+        {
+          id: 'eraser', title: 'Eraser', body: 'Made a mistake? Rub out what you wrote. Pick the eraser at the top left.',
+          pen: { title: 'Eraser', body: 'First, something to rub out. Pick the pen at the top left.' },
+          write: { title: 'Eraser', body: 'Draw a quick line on the picture.' },
+          rub: { title: 'Eraser', body: 'Rub the eraser over your writing to take it away.' },
+        },
+        {
+          id: 'colour', title: 'Colour picker', body: 'Want a line to stand out? Change the pen’s colour. Tap the pen at the top left to open its menu.',
+          pick: { title: 'Colour picker', body: 'Pick a colour. What you write next comes out in it.' },
+        },
+        { id: 'touch', explain: true, title: 'Touch screens and pens', body: 'On the Grid in the room, the pen writes and a finger moves and zooms, so there’s no switching tools in the middle of a meeting.' },
+      ],
+    },
     { n: 3, title: 'Screens', short: 'Run every display in the room from one place.' },
     { n: 4, title: 'Bring in content', short: 'Get your files in without cables or USB sticks.' },
     { n: 5, title: 'Share to the room', short: 'Anyone can show their screen, wirelessly.' },

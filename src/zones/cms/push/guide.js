@@ -2,22 +2,24 @@
 // GRID_FEATURES), shown on the real console. Each area's features in turn, one panel saying what
 // each is: an `explain` feature is outlined and its parts labelled on the console, and Next moves
 // on; the others are hands-on: a small hand shows the move on the real controls (dragging a note
-// out of the rail, writing) with a thin outline round what to use, again and again until the
-// visitor does it. Doing it (a note typed on, a whiteboard written on…) shows a quick "Done" and
-// the next feature starts by itself; Next skips it, Back goes back one. Plain and light: thin
-// outlines, no shadows, nothing dimmed. On the kiosk in the room the panel is a pop-up on the room
-// page beside the option, pointing at it: this page sends its words and where the option is
-// (anchor, page px) and the room places it (CmsZone.js, Hud.coach / coachAt). On this page alone it
-// sits in the canvas's bottom left corner, above Save as PDF. Close (×, or Esc) ends it, leaving
-// the canvas as it is.
+// out of the rail, writing, rubbing out) with a thin outline round what to use, again and again
+// until the visitor does it. Doing it (a note typed on, a whiteboard written on…) shows a quick
+// "Done" and the next feature starts by itself; Next skips it, Back goes back one. Plain and
+// light: thin outlines, no shadows, nothing dimmed. On the kiosk in the room the panel is a pop-up
+// on the room page beside the option, pointing at it: this page sends its words and where the
+// option is (anchor, page px) and the room places it (CmsZone.js, Hud.coach / coachAt). On this
+// page alone it sits in the canvas's bottom left corner, above Save as PDF. Close (×, or Esc) ends
+// it, leaving the canvas as it is.
 //
 // Nothing starts by itself. On the kiosk in the room, the numbers beside it (CmsZone.js,
 // Hud.features) start an area: the room sends { type: 'feature', area }. Help (?) in the top bar
-// lists the areas too. Only areas with features written are offered (area 1 so far).
+// lists the areas too. Only areas with features written are offered (areas 1 and 2 so far).
 //
 // Everything sits on one layer that lets the pointer through (only the panel takes clicks), so the
-// real drags and taps work under it. On the kiosk (this page in an iframe) it pauses while the kiosk
-// is put away, and tells the room which area is running (the active number) and which feature.
+// real drags and taps work under it; while a step points into a menu (the pen's colours) the layer
+// goes just above menus, so its outline and hand show over the menu. On the kiosk (this page in an
+// iframe) it pauses while the kiosk is put away, and tells the room which area is running (the
+// active number) and which feature.
 
 import './guide.css';
 import { esc, h, icon } from '../app/ui.js';
@@ -28,7 +30,8 @@ const SITE = 'https://drava.technology';
 const FINE = matchMedia('(pointer: fine)');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 const EDGE_ORDER = ['top', 'left', 'right'];
-const OK_MS = 900;               // how long "Done" shows before the next step
+const OK_MS = 900;               // how long "Done" shows before the next step (a feature's okMs, if it has one)
+const LAND_MS = 2600;            // "Done" after sending to a screen: long enough to see it land on the wall
 const FINISH_MS = 4000;          // how long "You're ready" stays before the panel goes
 const NARROW = 520;              // a canvas narrower than this (px) has the panel across it
 /** Something a step opened that covers the console: a dialog, a menu, Environment's sheet. */
@@ -74,7 +77,7 @@ export function initGuide(app) {
     <i class="pg-ripple" aria-hidden="true"></i>
     <div class="pg-hand" data-pose="point" hidden aria-hidden="true">
       <i class="pg-hold"></i><i class="pg-touch"></i>
-      <span class="pg-h point">${icon('Pointer')}</span><span class="pg-h grab">${icon('HandGrab')}</span>
+      <span class="pg-h point">${icon('Pointer')}</span><span class="pg-h grab">${icon('HandGrab')}</span><span class="pg-h erase">${icon('Eraser')}</span>
     </div>
   </div>`);
   // The panel sits on its own, above dialogs (their dimmed backdrop would hide it): it asks to
@@ -100,6 +103,7 @@ export function initGuide(app) {
   /** The screens on the edges that show, top first. */
   const slots = () => EDGE_ORDER.flatMap((e) => [...document.querySelectorAll(`.pc-edge.${e}:not([hidden]) .pc-slot.on:not(.sharing)`)]);
   const overlayOpen = () => !!document.querySelector(OVERLAY);
+  const closeMenus = () => document.querySelectorAll('.menu.dd').forEach((m) => m.__close?.());
   /**
    * Where to drop a file: the middle of the canvas, clear of the panel when it's over the canvas (a
    * phone): above it when it spans the canvas (upright), else beside it, before the right-hand rail.
@@ -196,6 +200,17 @@ export function initGuide(app) {
       { d: 700, hidden: true },
     ];
   }
+  /** Rubbing out: back and forth across a box (a line written), the eraser in hand; nothing drawn. */
+  function rub(r) {
+    const p = mid(r), span = Math.max(40, r.width * 0.9), lift = Math.min(8, r.height * 0.15), path = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24; path.push({ x: p.x + (Math.sin(t * Math.PI * 4) * span) / 2, y: p.y + Math.sin(t * Math.PI * 8) * lift }); }
+    return [
+      { d: 420, from: approach(path[0]), to: path[0], alpha: [0, 1], ease: easeOut, pose: 'erase' },
+      { d: 1300, path, press: true, pose: 'erase', ease: linear, key: true },
+      { d: 350, from: path.at(-1), alpha: [1, 0], pose: 'erase' },
+      { d: 700, hidden: true },
+    ];
+  }
 
   /* ---------------------------------------------------------------- the features */
 
@@ -203,8 +218,9 @@ export function initGuide(app) {
   // for an `explain` feature), labels on its parts (tags: [element, words, side]), a dashed box
   // (zone, with zoneLabel in it), and what finishes it (done: an event from the console). phase:
   // which part of a feature it's at (its own words in GRID_FEATURES, by the phase's name); enter:
-  // what to do as a phase starts.
-  // (drag, toss, tile, dropZone and slots above are for the areas still to write: Screens.)
+  // what to do as a phase starts; after: 'close', any menu it left open (the pen's) closes as it
+  // ends, so the next one isn't held up by it; okMs: how long its "Done" shows (OK_MS if none).
+  // (drag, tile and dropZone above are for the areas still to write: Screens.)
   const T = W.tags;
   const railBtn = (a) => $(`.pc-rail.left [data-rail="${a}"]`);
   /**
@@ -228,6 +244,77 @@ export function initGuide(app) {
   };
   /** A card of `kind` put on the canvas since this feature started (not one that was there). */
   const fresh = (kind) => [...app.state.items].reverse().find((i) => i.kind === kind && !seen.has(i.id)) ?? null;
+  /** The pen's buttons at the top left: Select, Pen, Eraser. */
+  const modeBtn = (m) => $(`[data-mode="${m}"]`);
+  /** Any writing, on the canvas or on a card. */
+  const hasInk = () => app.state.ink.canvas.length > 0 || Object.values(app.state.ink.cards).some((l) => l?.length > 0);
+  /**
+   * The box round the newest line (page px), big enough for the eraser's reach: on the picture card
+   * first, then on the canvas, then on any card; null when it's out of view.
+   */
+  function inkBox() {
+    const strokes = (card) => (card ? app.state.ink.cards[card.id] : app.state.ink.canvas) ?? [];
+    for (const card of [mediaCard(), null, ...app.state.items]) {
+      const s = strokes(card).at(-1);
+      if (!s?.points?.length) continue;
+      const pts = s.points.map(([x, y]) => (card ? app.canvas.toScreen(card.x + x * card.w, card.y + y * card.h) : app.canvas.toScreen(x, y)));
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+      const w = Math.max(r - l + 20, 28), hh = Math.max(b - t + 20, 28);
+      const out = { left: (l + r) / 2 - w / 2, top: (t + b) / 2 - hh / 2, width: w, height: hh };
+      const c = canvasBox();
+      return out.left > c.right || out.left + w < c.left || out.top > c.bottom || out.top + hh < c.top ? null : out;
+    }
+    return null;
+  }
+  /**
+   * Area 2's start: one picture to work on, through all its steps. What's on a screen is never
+   * touched: cards that are on one (or the whole canvas, while it's shared) stay as they are, and
+   * the screens keep what they show. The rest (what an earlier area left lying about) comes off,
+   * so nothing sits on the picture. The picture: one already there (on a screen, say), else a new
+   * one in the middle of the screen box, big; selected, with Select on, in one change for the room
+   * and the kiosk.
+   */
+  function startCanvas() {
+    closeMenus();
+    if (app.ui.mode !== 'select') modeBtn('select')?.click();
+    const st = app.state;
+    if (!st.share.length) {
+      const shown = new Set(st.screens.flatMap((s) => [s.boardId, ...Object.values(s.zoneBoards ?? {})]).filter(Boolean));
+      const keep = (i) => !!i.liveOn || shown.has(i.id);
+      for (const i of st.items) if (!keep(i)) delete st.ink.cards[i.id];
+      st.items = st.items.filter(keep);
+      st.ink.canvas = [];
+    }
+    let it = mediaCard();
+    const m = !it && (st.media.find((x) => x.type === 'image') ?? st.media[0]);
+    if (m) {
+      it = { id: crypto.randomUUID?.() ?? `g-${Date.now().toString(36)}`, mediaId: m.id, x: -480, y: -270, w: 960, h: 540, liveOn: null };
+      st.items = [...st.items, it];
+    }
+    app.commit();
+    linesAtStart = cardLines();
+    app.canvas.home();
+    intoView(it);
+    if (it) app.canvas.select(it.id);
+  }
+  /** The picture, writing and all, selected and in view, with Select on (it's moved, not drawn on). */
+  function holdCard() {
+    closeMenus();
+    if (app.ui.mode !== 'select') modeBtn('select')?.click();
+    const it = ensureCard();
+    if (it) app.canvas.select(it.id);
+  }
+  /** How many lines are on the picture card. */
+  const cardLines = () => { const it = mediaCard(); return (it && app.state.ink.cards[it.id]?.length) || 0; };
+  /** The picture's lines as the pen step started (a picture kept from before may have some). */
+  let linesAtStart = 0;
+  /** The picture card's Send to (it shows while the card is selected). */
+  const cardSend = () => cardEl(mediaCard())?.querySelector('.pc-csend') ?? null;
+  /** The screen the hand swipes the picture at: another one each time round. */
+  const swipeSlot = (n) => { const l = slots(); return l.length ? l[n % l.length] : null; };
+  /** The hand writes across the picture card. */
+  const writeOnCard = () => { const c = rectOf(cardEl(mediaCard())); return c && scribble(mid(c), Math.min(180, c.width * 0.6)); };
 
   const FEATURES = {
     canvas: {
@@ -275,6 +362,75 @@ export function initGuide(app) {
       anim: () => tapAt(boardSend()),
       done: { event: 'push', test: (ev) => !!ev.board && !!boardCard()?.liveOn },
     },
+
+    /* 2 · Pen and writing */
+    pen: {
+      // Area 2 starts: one picture in the middle (startCanvas). Pick the pen (it opens its menu, which writing doesn't
+      // need: it closes), write on the picture, then show it to the room: Select back on, the
+      // picture selected so its Send to shows; tap it and pick a screen. The wall shows the picture
+      // with the writing on it (main.js, resolvePush).
+      // Written on in this step (more lines than it started with): on to Send to.
+      phase: () => (cardLines() > linesAtStart ? 'send' : app.ui.mode === 'pen' ? 'write' : 'main'),
+      prep: startCanvas,
+      enter: (ph) => {
+        if (ph === 'write') { closeMenus(); ensureCard(); }
+        if (ph === 'send') {
+          closeMenus();
+          if (app.ui.mode !== 'select') modeBtn('select')?.click();
+          const it = mediaCard();
+          intoView(it);
+          if (it) app.canvas.select(it.id);
+        }
+      },
+      target: (ph) => (ph === 'send' ? (rectOf(cardSend()) ? cardSend() : cardEl(mediaCard())) : ph === 'write' ? cardEl(mediaCard()) : modeBtn('pen')),
+      anim: (n, ph) => (ph === 'send' ? tapAt(cardSend()) : ph === 'write' ? writeOnCard() : tapAt(modeBtn('pen'))),
+      done: { event: 'push', test: () => !!mediaCard()?.liveOn },
+      okMs: LAND_MS,
+      after: 'close',
+    },
+    swipe: {
+      // The same picture, writing and all, Select on: hold it and swipe it at a screen on an edge,
+      // or drop it on one. Send to doesn't count here: this one is the swipe.
+      prep: holdCard,
+      target: () => cardEl(mediaCard()),
+      anim: (n) => {
+        const it = mediaCard(), a = rectOf(cardEl(it)), s = swipeSlot(n), b = rectOf(s);
+        return a && b && toss(mid(a), mid(b), s, lookOf(app.media(it.mediaId)));
+      },
+      done: { event: 'push', test: (ev) => ev.via === 'throw' || ev.via === 'drop' },
+      okMs: LAND_MS,
+    },
+    eraser: {
+      // What the visitor wrote in the first step: pick the eraser and rub it out (it comes off the
+      // walls showing the picture too). With nothing written, the pen and a line first.
+      phase: () => (hasInk() ? (app.ui.mode === 'eraser' ? 'rub' : 'main') : app.ui.mode === 'pen' ? 'write' : 'pen'),
+      prep: closeMenus,
+      enter: (ph) => { if (ph === 'write') { closeMenus(); ensureCard(); } },
+      target: (ph) => (ph === 'rub' ? inkBox() : ph === 'write' ? cardEl(mediaCard()) : modeBtn(ph === 'pen' ? 'pen' : 'eraser')),
+      anim: (n, ph) => {
+        if (ph === 'rub') { const r = inkBox(); return r && rub(r); }
+        if (ph === 'write') return writeOnCard();
+        return tapAt(modeBtn(ph === 'pen' ? 'pen' : 'eraser'));
+      },
+      done: { event: 'erase' },
+      after: 'close',
+    },
+    colour: {
+      // The same picture; the pen opens its menu; then a colour in it, the outline and the hand
+      // over the menu (layout).
+      phase: () => ($('.pen-menu') ? 'pick' : 'main'),
+      target: (ph) => (ph === 'pick' ? $('.pen-menu .pen-cols') : modeBtn('pen')),
+      anim: (n, ph) => {
+        if (ph !== 'pick') return tapAt(modeBtn('pen'));
+        // A different colour from the pen's, another each time round.
+        const list = [...document.querySelectorAll('.pen-menu .pen-cols [data-c]:not(.on)')];
+        return list.length ? tapAt(list[(n * 5) % list.length]) : null;
+      },
+      done: { click: '.pen-cols [data-c]' },
+      after: 'close',
+    },
+    // Told, not shown: nothing outlined, no hand.
+    touch: {},
   };
 
   /* ---------------------------------------------------------------- state */
@@ -417,7 +573,10 @@ export function initGuide(app) {
     // Measure.
     const quiet = blocked || okTimer || phase === 'select';
     const list = quiet ? [] : cur.tags?.(phase) ?? [];
-    const r = blocked ? null : box(targetOf(cur, phase));
+    const tgt = blocked ? null : targetOf(cur, phase);
+    const r = box(tgt);
+    // A part inside a menu (the pen's colours): the outline and the hand go above the menu.
+    const onMenu = !!r && tgt instanceof Element && !!tgt.closest('.menu.dd');
     const z = quiet ? null : box(cur.zone?.(phase));
     const tagRects = list.map(([el]) => rectOf(el));
     const menu = embedded ? rectOf($('.menu.dd')) : null;
@@ -434,6 +593,7 @@ export function initGuide(app) {
       setStyle(ring, { left: px(r.left - pad), top: px(r.top - pad), width: px(r.width + pad * 2), height: px(r.height + pad * 2) });
     }
     setShown(ring, !!r && !okTimer);
+    if (layer.classList.contains('top') !== onMenu) layer.classList.toggle('top', onMenu);
     setShown(zone, !!z);
     if (z) setStyle(zone, { left: px(z.left), top: px(z.top), width: px(z.width), height: px(z.height) });
     [...tagsEl.children].forEach((tag, i) => {
@@ -444,8 +604,10 @@ export function initGuide(app) {
     });
     if (at) setStyle(panel, at);
     // The room's pop-up goes beside the option (or the dashed box), pointing at it; and beside a
-    // menu the option opened (Send to's screens, the pen's colours), not over it.
-    sendAnchor(union(r ?? z, menu));
+    // menu the option opened (Send to's screens, the pen's colours), not over it. A step with
+    // nothing to point at (one that's only told) has the canvas, so the pop-up stays by the kiosk
+    // rather than dropping to the room's corner.
+    sendAnchor(union(r ?? z, menu) ?? (blocked ? null : canvasBox()));
   }
   setInterval(layout, 160);
   addEventListener('resize', layout);
@@ -572,7 +734,13 @@ export function initGuide(app) {
     okTimer = finishTimer = 0;
   }
 
+  /** Leaving a step: a menu it opened (the pen's) closes with it, if it says so (after: 'close'). */
+  function leave() {
+    if (cur?.after === 'close') closeMenus();
+  }
+
   function show(i) {
+    leave();
     clearTimers();
     run.i = i;
     cur = steps[i];
@@ -610,7 +778,7 @@ export function initGuide(app) {
     showPanel(stepPanel(true));
     stopAnim();
     const at = run.i;
-    okTimer = setTimeout(() => { okTimer = 0; if (run.i === at && view === 'step') next(); }, OK_MS);
+    okTimer = setTimeout(() => { okTimer = 0; if (run.i === at && view === 'step') next(); }, cur.okMs ?? OK_MS);
     layout();
   }
 
@@ -618,12 +786,14 @@ export function initGuide(app) {
     stopAnim();
     sendAnchor(null);
     ring.hidden = zone.hidden = true;
+    layer.classList.remove('top');
     tagsEl.innerHTML = '';
     tagKey = '';
   }
 
   /** The last step done: "You're ready" in the panel for a few seconds, then it goes. */
   function finish() {
+    leave();
     clearTimers();
     view = 'finish';
     cur = null;
@@ -636,6 +806,7 @@ export function initGuide(app) {
   }
 
   function end() {
+    leave();
     clearTimers();
     // The screens stay as the visitor left them (a canvas shared in the tour stays shared): a reload
     // starts everything again (main.js).
@@ -657,7 +828,7 @@ export function initGuide(app) {
     const a = AREAS.find((x) => x.n === Number(n));
     if (!a) return;
     paused = false;
-    document.querySelectorAll('.menu.dd').forEach((m) => m.__close?.());
+    closeMenus();
     area = a;
     steps = a.features.map((f) => ({ ...FEATURES[f.id], id: f.id, explain: !!f.explain, words: f }));
     post({ area: a.n });

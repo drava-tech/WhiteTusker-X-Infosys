@@ -515,10 +515,14 @@ export class Hud extends Emitter {
 
   /**
    * Where the walkthrough's pop-up goes, every frame: beside the option it's about (anchor: its box
-   * on the page, { x, y, w, h } px), with an arrow pointing at it. First on the side away from the
-   * kiosk's middle (kiosk: the kiosk screen's box), where there's room beside the kiosk; else the
-   * other side, below, or above: never over the option. With no anchor (the finish, a narrow
-   * window) it goes back to the page's bottom left corner. Writes only when its place changes.
+   * on the page, { x, y, w, h } px), with an arrow pointing at it. With the kiosk (kiosk: its
+   * screen's box) it goes just outside the kiosk's screen, level with the option, so it never covers
+   * the Grid; on the side it's already on while there's room there (it doesn't hop from side to side
+   * as the option moves about the screen), the right one first. Without the kiosk, or no room beside
+   * it: first on the side away from the middle (the kiosk's, else the page's), else the other side,
+   * below, or above: never
+   * over the option. With no anchor (the finish, a narrow window) it goes back to the page's bottom
+   * left corner. Writes only when its place changes.
    */
   coachAt(anchor, kiosk = null) {
     const el = this.$('.coach');
@@ -543,12 +547,20 @@ export class Hud extends Emitter {
       bottom: anchor.y + anchor.h + G + s.h <= H - M,
       top: anchor.y - G - s.h >= M,
     };
-    const side = [outer, outer === 'left' ? 'right' : 'left', 'bottom', 'top'].find((k) => fits[k]) ?? outer;
+    const room = kiosk && { right: kiosk.x + kiosk.w + G + s.w <= W - M, left: kiosk.x - G - s.w >= M };
+    const was = el.dataset.side;
+    const beside = room && ((was === 'left' || was === 'right') && room[was] ? was : room.right ? 'right' : room.left ? 'left' : null);
+    const side = beside ?? [outer, outer === 'left' ? 'right' : 'left', 'bottom', 'top'].find((k) => fits[k]) ?? outer;
     const across = side === 'left' || side === 'right';
-    let x = across ? (side === 'left' ? anchor.x - G - s.w : anchor.x + anchor.w + G) : cx - s.w / 2;
+    let x = beside ? (side === 'left' ? kiosk.x - G - s.w : kiosk.x + kiosk.w + G)
+      : across ? (side === 'left' ? anchor.x - G - s.w : anchor.x + anchor.w + G) : cx - s.w / 2;
     let y = across ? cy - s.h / 2 : side === 'top' ? anchor.y - G - s.h : anchor.y + anchor.h + G;
     x = clamp(x, M, W - M - s.w);
     y = clamp(y, M, H - M - s.h);
+    // Clear of "Back to the room" (bottom right) when it would sit on it.
+    const skip = this.$('.skip');
+    const b = skip.hidden ? null : skip.getBoundingClientRect();
+    if (b && x < b.right && x + s.w > b.left && y + s.h > b.top - M) y = Math.max(M, b.top - M - s.h);
     // The arrow, on the edge facing the option, at the option's middle (kept off the corners).
     const along = across ? clamp(cy - y, 18, s.h - 18) : clamp(cx - x, 18, s.w - 18);
     const pos = `${Math.round(x)},${Math.round(y)},${side},${Math.round(along)}`;
